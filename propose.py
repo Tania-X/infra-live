@@ -27,6 +27,7 @@ from pathlib import Path
 import yaml
 
 import github_pr
+import intent
 import model
 import plan
 
@@ -107,35 +108,7 @@ def call_model(text: str, ruleset: dict) -> dict:
     return json.loads(body["choices"][0]["message"]["content"])
 
 
-def parse_intent(raw: object) -> dict:
-    """校验模型的输出。多一个字段、少一个字段，都直接拒绝。"""
-    if not isinstance(raw, dict):
-        raise ValueError("意图必须是一个 JSON 对象")
-
-    op = raw.get("op")
-    if op == "set":
-        if set(raw) != {"op", "rule"}:
-            raise ValueError(f"op=set 只允许 op 和 rule 两个字段，收到 {sorted(raw)}")
-        return {"op": "set", "rule": model.parse_rule(raw["rule"])}
-
-    if op == "remove":
-        allowed = {"op", "direction", "protocol", "ports"}
-        if not set(raw) <= allowed:
-            raise ValueError(f"op=remove 只允许 {sorted(allowed)}，收到 {sorted(raw)}")
-        for field in ("direction", "protocol", "ports"):
-            if field not in raw:
-                raise ValueError(f"op=remove 缺少 {field}")
-        return {
-            "op": "remove",
-            "direction": str(raw["direction"]).strip().lower(),
-            "protocol": str(raw["protocol"]).strip().lower(),
-            "ports": model.parse_ports(raw["ports"]),
-        }
-
-    raise ValueError(f"op 只能是 set 或 remove，收到 {op!r}")
-
-
-def apply_intent(ruleset: dict, intent: dict) -> dict:
+def apply_intent(ruleset: dict, plan_intent: dict) -> dict:
     """把意图套到规则集上。
 
     定位用的是「端口组」：同方向 + 同协议 + 同端口。
@@ -144,8 +117,8 @@ def apply_intent(ruleset: dict, intent: dict) -> dict:
     """
     rules = list(ruleset["rules"])
 
-    if intent["op"] == "remove":
-        target = (intent["direction"], intent["protocol"], intent["ports"])
+    if plan_intent["op"] == "remove":
+        target = (plan_intent["direction"], plan_intent["protocol"], plan_intent["ports"])
         return {
             "name": ruleset["name"],
             "rules": [
@@ -154,7 +127,7 @@ def apply_intent(ruleset: dict, intent: dict) -> dict:
             ],
         }
 
-    new_rule = intent["rule"]
+    new_rule = plan_intent["rule"]
     target = (new_rule["direction"], new_rule["protocol"], new_rule["ports"])
 
     result: list[dict] = []
@@ -172,6 +145,10 @@ def apply_intent(ruleset: dict, intent: dict) -> dict:
 
 
 def main(argv: list[str]) -> int:
+    if "--schema" in argv:
+        print(json.dumps(intent.schema(), ensure_ascii=False, indent=2))
+        return 0
+
     write = "--write" in argv
     args = [a for a in argv[1:] if not a.startswith("--")]
     spec_path = DEFAULT_SPEC
@@ -190,15 +167,15 @@ def main(argv: list[str]) -> int:
         raw = call_model(args[0], ruleset)
         source = f"模型（原话：{args[0]}）"
 
-    intent = parse_intent(raw)
-    updated = apply_intent(ruleset, intent)
+    parsed_intent = intent.parse(raw)
+    updated = apply_intent(ruleset, parsed_intent)
 
     text = model.dump(updated)
     changes = model.diff(updated, current)
     level, findings = plan.judge(changes)
 
     print(f"=== 意图来源：{source} ===")
-    print(f"=== 意图：{json.dumps(intent, ensure_ascii=False)} ===\n")
+    print(f"=== 意图：{json.dumps(parsed_intent, ensure_ascii=False)} ===\n")
     print("=== 规则文件会变成 ===")
     print(text)
     print(plan.render(updated, current, (spec_path, current_path), changes, level, findings))
@@ -215,7 +192,7 @@ def main(argv: list[str]) -> int:
             f"由 `propose.py` 生成，只改了 `{spec_path}`，没有执行任何云操作。\n\n"
             f"**原话**：{utterance}\n\n"
             "**意图**（模型输出，已过 schema 校验）：\n"
-            f"```json\n{json.dumps(intent, ensure_ascii=False, indent=2)}\n```\n\n"
+            f"```json\n{json.dumps(parsed_intent, ensure_ascii=False, indent=2)}\n```\n\n"
             f"**本地预判**：{level}（退出码 {plan.EXIT_CODE[level]}）\n\n"
             "CI 会在这个 PR 里贴出确定性 diff 和风险判定。"
         )

@@ -13,6 +13,7 @@ import tempfile
 from pathlib import Path
 
 import apply
+import intent
 import model
 import plan
 import propose
@@ -120,10 +121,10 @@ def test_bad_input_raises():
 # 8. 提案：同一个端口组只留一条，不会新旧并存
 def test_propose_set_replaces_whole_port_group():
     base = ruleset(rule("443", "0.0.0.0/0"), rule("80", "0.0.0.0/0"))
-    intent = propose.parse_intent(
+    parsed = intent.parse(
         {"op": "set", "rule": rule("443/443", "203.0.113.0/24")}
     )
-    updated = propose.apply_intent(base, intent)
+    updated = propose.apply_intent(base, parsed)
     peers = {(r["direction"], r["protocol"], r["ports"]): r["peer"] for r in updated["rules"]}
     assert len(updated["rules"]) == 2
     assert peers[("ingress", "tcp", "443/443")] == "203.0.113.0/24"
@@ -132,10 +133,10 @@ def test_propose_set_replaces_whole_port_group():
 # 9. 提案：删除按端口组来，不用给网段
 def test_propose_remove_by_port_group():
     base = ruleset(rule("443", "0.0.0.0/0"), rule("80", "0.0.0.0/0"))
-    intent = propose.parse_intent(
+    parsed = intent.parse(
         {"op": "remove", "direction": "ingress", "protocol": "tcp", "ports": "80"}
     )
-    updated = propose.apply_intent(base, intent)
+    updated = propose.apply_intent(base, parsed)
     assert [r["ports"] for r in updated["rules"]] == ["443/443"]
 
 
@@ -176,7 +177,7 @@ def test_propose_rejects_unknown_shape():
         {"op": "remove", "direction": "ingress"},
     ):
         try:
-            propose.parse_intent(bad)
+            intent.parse(bad)
         except ValueError:
             continue
         raise AssertionError(f"应该拒绝：{bad}")
@@ -287,6 +288,27 @@ def test_apply_aborts_when_cloud_changed_under_it(tmp_path):
     assert code == apply.EXIT_STATE_CHANGED
     assert "被改过" in out.getvalue()
     assert cloud.read_text(encoding="utf-8") == before
+
+
+# 18. 意图的 JSON Schema 能导出（给支持结构化输出的模型用）
+def test_intent_schema_is_exportable():
+    schema = intent.schema()
+    assert "oneOf" in schema
+    assert schema["discriminator"]["propertyName"] == "op"
+
+
+# 19. 形状对但语义不对：枚举、端口，都要在归一化那层被拦
+def test_intent_rejects_semantic_errors():
+    for bad in (
+        {"op": "set", "rule": rule("443", "1.2.3.4", action="allow")},
+        {"op": "set", "rule": rule("70000", "1.2.3.4")},
+        {"op": "set", "rule": rule("443", "not-a-cidr")},
+    ):
+        try:
+            intent.parse(bad)
+        except ValueError:
+            continue
+        raise AssertionError(f"应该拒绝：{bad}")
 
 
 def main():

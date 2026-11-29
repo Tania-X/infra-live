@@ -7,7 +7,7 @@
 ## 跑起来
 
 ```bash
-python3 -m venv .venv && .venv/bin/pip install pyyaml
+python3 -m venv .venv && .venv/bin/pip install pyyaml pydantic
 
 .venv/bin/python fmt.py                           # 把 envs/*.yaml 写成规范形
 .venv/bin/python fmt.py --check                   # 只检查（CI 用，不规范就返回 1）
@@ -32,6 +32,7 @@ python3 -m venv .venv && .venv/bin/pip install pyyaml
 | `model.py` | 规范形 + 比对：`parse` / `dump` / `diff` |
 | `plan.py` | 判风险 + 打印 |
 | `apply.py` | 把差异落到「云」上，读回校验（现在云是 JSON 文件） |
+| `intent.py` | 意图的 JSON Schema 与校验（Pydantic），形状之外一律拒绝 |
 | `propose.py` | 一句话 → 意图 JSON → 规则变更（`--pr` 直接开 PR） |
 | `github_pr.py` | 建分支 / 写文件 / 开 PR，只碰这一个文件 |
 | `fmt.py` | 把 YAML 写成规范形 |
@@ -111,7 +112,15 @@ export GITHUB_TOKEN=... GITHUB_REPO=Tania-X/infra-live GITHUB_BASE=v0
 | 代码 | 校验字段 → 套用到规则集 → 写规范形 YAML → 算 diff → 判风险 |
 
 模型不写 YAML、不判风险、不执行。它给的是"想要什么"，差多少、危不危险仍然是 `plan.py` 算的。
-模型多给一个字段（比如偷偷塞个 `"risk": "low"`），直接拒绝。
+
+校验分两层，各管一段：
+
+| 层 | 管什么 | 在哪 |
+|---|---|---|
+| Pydantic | 形状：字段名、枚举、多余字段 | `intent.py` |
+| 规则模型 | 语义：端口区间、CIDR 掩码、协议与端口是否匹配 | `model.py` |
+
+`propose.py --schema` 会打印 JSON Schema。换成支持结构化输出的模型时，直接把它作为 `response_format` 传过去，模型在解码层就被约束住了。
 
 ## 执行：假云端先把"写"走顺
 
