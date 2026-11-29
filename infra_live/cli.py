@@ -6,6 +6,7 @@
     audit    现在安不安全                （只读）
     propose  一句话 → 意图 → 规则变更    （写 Git，不碰云）
     apply    把差异落到云上              （需要写权限）
+    reconcile 对账一次：读、比、决定、记账（默认只报告）
     fmt      把 YAML 写成规范形          （只改文件）
     serve    起 HTTP 服务（只查询和提案，不执行）
 """
@@ -14,7 +15,7 @@ from __future__ import annotations
 
 import sys
 
-from . import apply, audit, fmt, plan, propose
+from . import apply, audit, fmt, plan, propose, reconcile
 
 def serve(argv: list[str]) -> int:
     """起 HTTP 服务。uvicorn 是可选依赖，没装就给一句人话。"""
@@ -40,6 +41,7 @@ COMMANDS = {
     "plan": plan.main,
     "audit": audit.main,
     "apply": apply.main,
+    "reconcile": reconcile.main,
     "propose": propose.main,
     "fmt": fmt.main,
     "serve": serve,
@@ -51,6 +53,7 @@ USAGE = """用法：infra-live <命令> [参数]
   audit     巡检现状，只出结论
   propose   一句话生成规则变更，可 --pr 直接开 PR
   apply     把差异落到云上（现在只支持假云端）
+  reconcile 对账一次：发现漂移，按策略报告或自愈（默认通知）
   fmt       把 envs/ 下的 YAML 写成规范形，--check 只检查
   serve     起 HTTP 服务，默认 127.0.0.1:8000（只查询和提案，不执行）
 

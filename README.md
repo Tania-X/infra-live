@@ -100,6 +100,7 @@ envs/
 | `infra-live audit` | 现在安不安全 | 不写 |
 | `infra-live propose` | 一句话 → 提案 | 写 Git（可选开 PR） |
 | `infra-live apply` | 把差异落到云上 | 写云（现在只有假云端） |
+| `infra-live reconcile` | 现在有没有漂移、要不要修 | 按策略（默认只报告） |
 | `infra-live fmt` | 规范形 | 只改本地文件 |
 | `infra-live serve` | 查询、对话、提案 | 不写云 |
 
@@ -158,6 +159,38 @@ cp current.json demos/cloud.json
 乐观并发是有上限的：云端没有"比较并交换"这种原子接口，它只能把"读→写"的窗口缩到最小，**降低概率但不保证**。真正的互斥靠串行，那属于部署层。
 
 审计写在 `.audit/apply.jsonl`（不进 Git）。
+
+## 对账与自愈
+
+`apply` 是人已经决定要改；`reconcile` 是**自己判断现在该不该动**。
+
+```bash
+infra-live reconcile --spec envs/aliyun/cn-hangzhou/web-sg.yaml --cloud demos/cloud.json
+# 漂移：2 处修改 / 风险：低 / 策略：notify —— 只报告，不动手   （退出码 1）
+
+infra-live reconcile ... --policy heal
+# ✓ 已执行 2 条变更，读回校验：无差异                          （退出码 0）
+```
+
+**铁律：自愈不发明状态。** 它只把对象拉回 Git 里那个已知状态——和 Argo CD 的 `selfHeal` 同一条规则。**模型不在自愈回路上**：一旦让 AI 决定"该修成什么样"，就等于绕开了 PR 审批。
+
+护栏：
+
+| 情况 | 处置 |
+|---|---|
+| blocked（如管理端口对全网开放） | 拒绝执行，退出码 2 |
+| 读不全 | 拒绝执行，退出码 3 |
+| 一小时内自愈超过上限（默认 6 次） | 降级为只报告，退出码 1 |
+| 云端在读取后被改过 | 不动，退出码 4 |
+| 真实云端 + heal | 明确拒绝（写入接口还没接），退出码 4 |
+
+每次跑都写一条台账到 `.audit/reconcile.jsonl`：什么时候、差在哪、决定了什么、做没做、结果如何。
+
+```json
+{"at":"...","event":"reconcile","target":"demos/cloud.json","policy":"heal",
+ "decision":"heal","drift":{"add":0,"remove":0,"modify":2,"reorder":0},
+ "risk":"低","result":"applied","applied":2,"duration_ms":3}
+```
 
 ## 巡检：现状 vs 变更
 

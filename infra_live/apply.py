@@ -82,6 +82,45 @@ def normalise_order(rules: list[dict], spec: dict) -> list[dict]:
     return sorted(rules, key=lambda r: order.get(model.identity(r), len(order)))
 
 
+def converge(spec: dict, observed: dict, cloud_path: Path, *, fail_after: int = -1) -> dict:
+    """把 observed 收敛到 spec：写回、读回、校验。
+
+    只做执行，不做前置判断——"读不全 / blocked / 已经收敛"由调用方决定，
+    因为 apply 和 reconcile 对这些情况的处置不一样（一个报错，一个记账）。
+
+    乐观并发校验在这里做：动手前再读一次，和调用方手里那份比。
+    """
+    changes = model.diff(spec, observed)
+
+    fresh = reader.read_fixture(cloud_path)
+    if snapshot(fresh) != snapshot(observed):
+        return {"result": "state-changed", "applied": 0, "error": None}
+
+    rules = list(observed["rules"])
+    done = 0
+    try:
+        for change in changes:
+            if fail_after >= 0 and done >= fail_after:
+                raise RuntimeError(f"第 {done + 1} 条变更失败（--fail-after 注入）")
+            rules = apply_one(rules, change)
+            done += 1
+    except RuntimeError as exc:
+        write_cloud(cloud_path, {"name": spec["name"], "rules": normalise_order(rules, spec)})
+        return {"result": "partial-failure", "applied": done, "error": str(exc)}
+
+    write_cloud(cloud_path, {"name": spec["name"], "rules": normalise_order(rules, spec)})
+
+    leftover = model.diff(spec, reader.read_fixture(cloud_path))
+    if leftover:
+        return {
+            "result": "not-converged",
+            "applied": done,
+            "error": None,
+            "leftover": len(leftover),
+        }
+    return {"result": "applied", "applied": done, "error": None}
+
+
 def audit(path: Path, entry: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as handle:
@@ -148,53 +187,36 @@ def main(argv: list[str]) -> int:
         print(f"\n退出码 {plan.EXIT_CODE['禁止合并']}")
         return plan.EXIT_CODE["禁止合并"]
 
-    # 4. 乐观并发：动手之前，确认云端还是我们刚才读到的样子
-    #
-    #    局限要说清楚：云端没有"比较并交换"这种原子接口，这里只是把
-    #    "读到写入"的窗口缩到最小。真撞上了会明确报错，而不是无声覆盖。
-    #    真正的互斥要靠串行（apply 一次只跑一个），这一层不做保证。
-    fresh = reader.read_fixture(cloud_path)
-    if snapshot(fresh) != snapshot(observed):
-        entry |= {"result": "state-changed"}
+    # 4. 执行 + 收敛校验（乐观并发也在里面）
+    outcome = converge(spec, observed, cloud_path, fail_after=fail_after)
+    result = outcome["result"]
+
+    if result == "state-changed":
+        entry |= {"result": result}
         audit(audit_path, entry)
         print("⚠ 云端在我们读取之后被改过，本次不写任何东西。")
         print("  另一个人（或另一个 apply）刚改过同一个目标；请基于最新状态重跑。")
         print(f"退出码 {EXIT_STATE_CHANGED}")
         return EXIT_STATE_CHANGED
 
-    # 5. 逐条执行；中途失败就把已经改过的部分落盘
-    rules = list(observed["rules"])
-    done = 0
-    try:
-        for change in changes:
-            if fail_after >= 0 and done >= fail_after:
-                raise RuntimeError(f"第 {done + 1} 条变更失败（--fail-after 注入）")
-            rules = apply_one(rules, change)
-            done += 1
-    except RuntimeError as exc:
-        write_cloud(cloud_path, {"name": spec["name"], "rules": normalise_order(rules, spec)})
-        entry |= {"result": "partial-failure", "applied": done, "error": str(exc)}
+    if result == "partial-failure":
+        entry |= {"result": result, "applied": outcome["applied"], "error": outcome["error"]}
         audit(audit_path, entry)
-        print(f"✗ {exc}")
-        print(f"已执行 {done}/{len(changes)} 条，当前状态已落盘；重跑会从剩下的继续。")
+        print(f"✗ {outcome['error']}")
+        print(f"已执行 {outcome['applied']}/{len(changes)} 条，当前状态已落盘；重跑会从剩下的继续。")
         print(f"退出码 {EXIT_APPLY_FAILED}")
         return EXIT_APPLY_FAILED
 
-    write_cloud(cloud_path, {"name": spec["name"], "rules": normalise_order(rules, spec)})
-
-    # 6. 收敛校验：读回来再比一次
-    after = reader.read_fixture(cloud_path)
-    leftover = model.diff(spec, after)
-    if leftover:
-        entry |= {"result": "not-converged", "leftover": len(leftover)}
+    if result == "not-converged":
+        entry |= {"result": result, "leftover": outcome["leftover"]}
         audit(audit_path, entry)
-        print(f"✗ 执行完毕但未收敛，还剩 {len(leftover)} 处差异")
+        print(f"✗ 执行完毕但未收敛，还剩 {outcome['leftover']} 处差异")
         print(f"退出码 {EXIT_NOT_CONVERGED}")
         return EXIT_NOT_CONVERGED
 
-    entry |= {"result": "applied", "applied": done}
+    entry |= {"result": "applied", "applied": outcome["applied"]}
     audit(audit_path, entry)
-    print(f"✓ 已执行 {done} 条变更，读回校验：无差异")
+    print(f"✓ 已执行 {outcome['applied']} 条变更，读回校验：无差异")
     return 0
 
 

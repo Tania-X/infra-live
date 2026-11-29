@@ -8,22 +8,27 @@
 
 import contextlib
 import importlib.util
+import json
 import inspect
 import io
 import tempfile
 from pathlib import Path
 
-from infra_live import apply, audit, chat, intent, llm, model, plan, propose, reader
+import yaml
+
+from datetime import datetime, timezone
+
+from infra_live import apply, audit, chat, intent, llm, model, plan, propose, reader, reconcile
 
 
-def write_spec(tmp_path: Path) -> str:
+def write_spec(tmp_path: Path, rules: list[dict] | None = None) -> str:
     """写一份自包含的期望状态。
 
     测试不能依赖仓库里 envs/ 的内容——否则任何一次正常的提案 PR 都会把
     测试跑红（第一次 AI 开 PR 时就发生了：断言"已执行 2 条变更"，而提案
     让文件多了一处差异）。
     """
-    rules = [
+    rules = rules or [
         {"direction": "ingress", "protocol": "tcp", "ports": "22/22",
          "peer": "198.51.100.7/32", "action": "accept"},
         {"direction": "ingress", "protocol": "tcp", "ports": "443/443",
@@ -647,6 +652,115 @@ def test_error_envelope_is_uniform():
     assert invalid.status_code == 422
     assert invalid.json()["error"]["code"] == 422
     assert invalid.json()["error"]["details"]
+
+
+# 36. reconcile：默认只报告，退出码 1，台账留痕
+def test_reconcile_notify_reports_without_touching(tmp_path):
+    cloud = tmp_path / "cloud.json"
+    cloud.write_text(Path("current.json").read_text(encoding="utf-8"), encoding="utf-8")
+    before = cloud.read_text(encoding="utf-8")
+    ledger = tmp_path / "ledger.jsonl"
+
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        code = reconcile.main([
+            "reconcile", "--spec", write_spec(tmp_path), "--cloud", str(cloud),
+            "--ledger", str(ledger),
+        ])
+
+    assert code == reconcile.EXIT_DRIFT
+    assert "只报告" in out.getvalue()
+    assert cloud.read_text(encoding="utf-8") == before
+    entry = json.loads(ledger.read_text(encoding="utf-8").splitlines()[-1])
+    assert entry["decision"] == "report"
+
+
+# 37. reconcile：heal 把对象拉回 Git 的状态，并记账
+def test_reconcile_heal_converges(tmp_path):
+    cloud = tmp_path / "cloud.json"
+    cloud.write_text(Path("current.json").read_text(encoding="utf-8"), encoding="utf-8")
+    ledger = tmp_path / "ledger.jsonl"
+    spec = write_spec(tmp_path)
+
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        code = reconcile.main([
+            "reconcile", "--spec", spec, "--cloud", str(cloud),
+            "--policy", "heal", "--ledger", str(ledger),
+        ])
+
+    assert code == reconcile.EXIT_CONVERGED
+    assert "读回校验：无差异" in out.getvalue()
+    assert model.diff(
+        model.parse_ruleset(yaml.safe_load(Path(spec).read_text(encoding="utf-8"))),
+        reader.read_fixture(cloud),
+    ) == []
+    entry = json.loads(ledger.read_text(encoding="utf-8").splitlines()[-1])
+    assert entry["decision"] == "heal" and entry["result"] == "applied"
+
+
+# 38. reconcile：blocked 的漂移不自动修
+def test_reconcile_refuses_to_heal_blocked(tmp_path):
+    cloud = tmp_path / "cloud.json"
+    cloud.write_text(Path("current.json").read_text(encoding="utf-8"), encoding="utf-8")
+    before = cloud.read_text(encoding="utf-8")
+    rules = [
+        {"direction": "ingress", "protocol": "tcp", "ports": "6379/6379",
+         "peer": "0.0.0.0/0", "action": "accept"},
+    ]
+    spec = write_spec(tmp_path, rules)
+
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        code = reconcile.main([
+            "reconcile", "--spec", spec, "--cloud", str(cloud),
+            "--policy", "heal", "--ledger", str(tmp_path / "ledger.jsonl"),
+        ])
+
+    assert code == reconcile.EXIT_BLOCKED
+    assert "拒绝执行" in out.getvalue()
+    assert cloud.read_text(encoding="utf-8") == before
+
+
+# 39. reconcile：读不全不动手
+def test_reconcile_refuses_unreadable(tmp_path):
+    cloud = tmp_path / "cloud.json"
+    cloud.write_text(Path("demos/web-sg-unsupported.json").read_text(encoding="utf-8"), encoding="utf-8")
+
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        code = reconcile.main([
+            "reconcile", "--spec", write_spec(tmp_path), "--cloud", str(cloud),
+            "--policy", "heal", "--ledger", str(tmp_path / "ledger.jsonl"),
+        ])
+
+    assert code == reconcile.EXIT_UNREADABLE
+    assert "读取不完整" in out.getvalue()
+
+
+# 40. reconcile：一小时内的自愈次数超上限，降级为只报告
+def test_reconcile_throttles_repeated_heals(tmp_path):
+    cloud = tmp_path / "cloud.json"
+    cloud.write_text(Path("current.json").read_text(encoding="utf-8"), encoding="utf-8")
+    before = cloud.read_text(encoding="utf-8")
+
+    ledger = tmp_path / "ledger.jsonl"
+    now = datetime.now(timezone.utc).isoformat()
+    ledger.write_text(
+        "".join(json.dumps({"at": now, "decision": "heal", "event": "reconcile"}) + "\n" for _ in range(6)),
+        encoding="utf-8",
+    )
+
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        code = reconcile.main([
+            "reconcile", "--spec", write_spec(tmp_path), "--cloud", str(cloud),
+            "--policy", "heal", "--max-per-hour", "6", "--ledger", str(ledger),
+        ])
+
+    assert code == reconcile.EXIT_DRIFT
+    assert "上限" in out.getvalue()
+    assert cloud.read_text(encoding="utf-8") == before
 
 
 def main():

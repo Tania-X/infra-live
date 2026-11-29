@@ -34,6 +34,7 @@ cd web && npm install && npm run build
 - **模型只能产出受 schema 约束的 JSON**（`intent.py`）。它不得写 YAML、不得给风险等级、不得有执行工具。
 - **读不懂的规则必须进 `unsupported`**，`plan` 随即退出码 3。禁止把未知形态兜底成 `0.0.0.0/0`——旧实现栽在这里。
 - **Git 是意图的唯一事实。** 服务只能产提案 / 开 PR，不得直接改 `envs/`。
+- **自愈只重放 Git 的状态**（`reconcile --policy heal`），不得让模型参与；blocked、读不全、超频一律降级为只报告。
 - **规范形只有一个定义**：`model.dump`。不要手写第二套归一化逻辑。
 - **凭证只在 `~/.infra-live/`**（600，不在仓库里）。任何情况下不提交。
 
