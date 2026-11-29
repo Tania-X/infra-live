@@ -11,7 +11,7 @@ build-backend = "setuptools.build_meta"
 # ==============================================================
 [project]
 name = "infra-live"
-version = "0.3.0"
+version = "0.4.0"
 description = "用 Git 管理云资源：AI 只提议，Git 审批，CI 执行"
 readme = "README.md"
 requires-python = ">=3.11"

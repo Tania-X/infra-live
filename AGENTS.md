@@ -25,7 +25,7 @@ cd web && npm install && npm run build
 
 `plan` 判"这次改得对不对"，`audit` 判"现在安不安全"——两个问题，两套输出，共用一套风险规则（`plan.judge_rule`）。
 
-**状态**：v0.3.0。阿里云只读已联调；写路径只到假云端（`demos/cloud.json`）。真实写权限刻意没有申请——见下方红线。
+**状态**：v0.4.0。阿里云只读已联调；写路径只到假云端（`demos/cloud.json`）。真实写权限刻意没有申请——见下方红线。
 
 ## Hard constraints（不要重新引入）
 
@@ -42,7 +42,7 @@ cd web && npm install && npm run build
 
 - 改动前先 `git branch --show-current`。
 - 默认只提交到本地；用户明确说"推送"才 push。
-- 短命分支 `feat/*`、`fix/*`、`chore/*`；版本用 tag（`v0.3.0`）。
+- 短命分支 `feat/*`、`fix/*`、`chore/*`；版本用 tag（`v0.4.0`）。
 - Conventional Commits，正文中文：`feat(scope): 一句话`。
 
 ## PR checklist

@@ -48,7 +48,7 @@ from .api_models import (
 
 app = FastAPI(
     title="infra-live",
-    version="0.3.0",
+    version="0.4.0",
     description="用 Git 管理云资源：AI 只提议，Git 审批，CI 执行。本服务不执行。",
 )
 
