@@ -1,0 +1,153 @@
+# 自托管 Langfuse（v3）——只在本地看 trace 用，不要拿去跑生产。
+#
+#   docker compose -f deploy/langfuse.yaml up -d
+#   打开 http://localhost:3000  （账号见下面的 LANGFUSE_INIT_*）
+#
+# 然后让我们的服务指过去：
+#   export LANGFUSE_PUBLIC_KEY=pk-lf-local LANGFUSE_SECRET_KEY=sk-lf-local
+#   export LANGFUSE_HOST=http://localhost:3000
+#
+# 国内网络拉不动镜像时，先从镜像源拉再重打标签（compose 里用的是标准名）：
+#   docker pull docker.m.daocloud.io/langfuse/langfuse:3
+#   docker tag  docker.m.daocloud.io/langfuse/langfuse:3 langfuse/langfuse:3
+#   docker pull docker.m.daocloud.io/langfuse/langfuse-worker:3
+#   docker tag  docker.m.daocloud.io/langfuse/langfuse-worker:3 langfuse/langfuse-worker:3
+#   docker pull docker.m.daocloud.io/library/postgres:17 && docker tag ... postgres:17
+#   docker pull docker.m.daocloud.io/library/redis:7   && docker tag ... redis:7
+#   docker pull docker.m.daocloud.io/clickhouse/clickhouse-server:26.3.62.3
+#   docker pull docker.1panel.live/minio/minio:latest && docker tag ... minio/minio:latest
+#
+# 资源占用：6 个容器，内存几个 G（ClickHouse 是大头）。本机 4G 内存会比较紧。
+
+name: infra-live-langfuse
+
+x-langfuse-env: &langfuse-env
+  DATABASE_URL: postgresql://postgres:postgres@postgres:5432/postgres
+  SALT: infra-live-local-salt
+  ENCRYPTION_KEY: 0000000000000000000000000000000000000000000000000000000000000000
+  TELEMETRY_ENABLED: "false"
+  CLICKHOUSE_MIGRATION_URL: clickhouse://clickhouse:9000
+  CLICKHOUSE_URL: http://clickhouse:8123
+  CLICKHOUSE_USER: clickhouse
+  CLICKHOUSE_PASSWORD: clickhouse
+  CLICKHOUSE_DB: default
+  CLICKHOUSE_CLUSTER_ENABLED: "false"
+  REDIS_CONNECTION_STRING: redis://:myredissecret@redis:6379
+  LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+  LANGFUSE_S3_EVENT_UPLOAD_REGION: auto
+  LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: minio
+  LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: miniosecret
+  LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://minio:9000
+  LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
+  LANGFUSE_S3_EVENT_UPLOAD_PREFIX: events/
+
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: postgres
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:26.3.62.3
+    restart: unless-stopped
+    environment:
+      CLICKHOUSE_USER: clickhouse
+      CLICKHOUSE_PASSWORD: clickhouse
+      CLICKHOUSE_DB: default
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    volumes:
+      - clickdata:/var/lib/clickhouse
+    healthcheck:
+      test: wget --no-verbose --tries=1 --spider http://localhost:8123/ping || exit 1
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7
+    restart: unless-stopped
+    command: ["--requirepass", "myredissecret", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "myredissecret", "ping"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  minio:
+    image: minio/minio:latest
+    restart: unless-stopped
+    # 顺手把 bucket 建好，省一个 init 容器
+    entrypoint: sh
+    command: -c 'mkdir -p /data/langfuse && minio server /data --console-address ":9001"'
+    environment:
+      MINIO_ROOT_USER: minio
+      MINIO_ROOT_PASSWORD: miniosecret
+    ports:
+      - 127.0.0.1:9090:9001
+    volumes:
+      - miniodata:/data
+
+  langfuse-web:
+    image: langfuse/langfuse:3
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_started
+    ports:
+      - 3000:3000
+    environment:
+      <<: *langfuse-env
+      NEXTAUTH_URL: http://localhost:3000
+      NEXTAUTH_SECRET: infra-live-local-secret
+      # 首次启动自动建好组织 / 项目 / 用户 / API key
+      LANGFUSE_INIT_ORG_ID: infra-live
+      LANGFUSE_INIT_ORG_NAME: infra-live
+      LANGFUSE_INIT_PROJECT_ID: infra-live
+      LANGFUSE_INIT_PROJECT_NAME: infra-live
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: pk-lf-local
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: sk-lf-local
+      LANGFUSE_INIT_USER_EMAIL: admin@local
+      LANGFUSE_INIT_USER_NAME: admin
+      LANGFUSE_INIT_USER_PASSWORD: infralive123
+
+  langfuse-worker:
+    image: langfuse/langfuse-worker:3
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_started
+    environment:
+      <<: *langfuse-env
+
+volumes:
+  pgdata:
+  clickdata:
+  redisdata:
+  miniodata:

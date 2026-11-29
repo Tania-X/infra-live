@@ -266,9 +266,18 @@ INFRA_LIVE_LOG_CONTENT=1 infra-live serve    # 内容和回复都会截断到 20
 
 服务内嵌 Langfuse：**一次对话 = 一条 trace**，挂上每次模型调用和每次工具调用。
 
+先在本地起一个 Langfuse（自带 6 个容器，v3）：
+
+```bash
+docker compose -f deploy/langfuse.yaml up -d     # 打开 http://localhost:3000
+```
+
+再让服务指过去：
+
 ```bash
 pip install -e ".[observability]"
-export LANGFUSE_PUBLIC_KEY=pk-... LANGFUSE_SECRET_KEY=sk-... LANGFUSE_HOST=http://localhost:3000
+export LANGFUSE_PUBLIC_KEY=pk-lf-local LANGFUSE_SECRET_KEY=sk-lf-local
+export LANGFUSE_HOST=http://localhost:3000
 infra-live serve
 ```
 
@@ -284,7 +293,9 @@ infra-live serve
 
 **注意**：trace 里有用户原话和安全组信息。用云版 Langfuse 等于把这些发到第三方，建议自托管——`LANGFUSE_HOST` 指向自己的实例，数据不出内网。这条和 `.audit/` 的日志策略一致：内容默认不落盘，追踪是显式打开的。
 
-不用 Jaeger / 裸 OTLP，直接走 Langfuse 官方 SDK。
+不用 Jaeger / 裸 OTLP，直接走 Langfuse 官方 SDK——SDK 内部把 span 转成 OTLP，发到 Langfuse 的 `/api/public/otel/v1/traces`。
+
+**验证到哪一步了**：用一个假收集器接住过真实的 OTLP 报文，确认根 span `chat`、子 span `llm.complete`（generation）、模型名、输入输出、`usage_details`、`metadata.target` 都在。完整 UI 回环需要把上面那套 Langfuse 拉起来才看得到，本地受网络限制没跑。
 
 ## 部署
 
