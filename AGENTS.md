@@ -9,7 +9,7 @@ Python 3.11+ 包 `infra_live/`：用 Git 管理云防火墙。只依赖 `pyyaml`
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -e ".[aliyun,service,test]"
 .venv/bin/infra-live plan          # 期望 vs 现状
-.venv/bin/python tests.py          # 37 个测试函数，不用 pytest
+.venv/bin/python tests.py          # 42 个测试函数，不用 pytest
 cd web && npm install && npm run build
 ```
 
