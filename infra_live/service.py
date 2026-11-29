@@ -19,12 +19,13 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Literal
 
 import yaml
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
-from . import model, plan, propose, reader
+from . import chat, intent, llm, model, plan, propose, reader
 
 app = FastAPI(
     title="infra-live",
@@ -33,6 +34,22 @@ app = FastAPI(
 )
 
 CURRENT = Path("current.json")
+
+
+def _split_target(target: str) -> tuple[str, str, str]:
+    parts = target.split("/")
+    if len(parts) != 3:
+        raise HTTPException(400, "target 应该是 provider/region/name")
+    return parts[0], parts[1], parts[2]
+
+
+def _normalise_tool_args(arguments: dict) -> dict:
+    """模型给的工具参数可能带多余字段，这里只留意图需要的部分。"""
+    if arguments.get("op") == "set":
+        rule = arguments.get("rule") or {}
+        return {"op": "set", "rule": {k: v for k, v in rule.items() if v is not None}}
+    keep = ("direction", "protocol", "ports")
+    return {"op": "remove", **{k: arguments[k] for k in keep if arguments.get(k)}}
 
 
 def _spec_path(provider: str, region: str, name: str) -> Path:
@@ -118,10 +135,7 @@ class ProposalRequest(BaseModel):
 
 @app.post("/proposals")
 def create_proposal(request: ProposalRequest) -> dict:
-    parts = request.target.split("/")
-    if len(parts) != 3:
-        raise HTTPException(400, "target 应该是 provider/region/name")
-    provider, region, name = parts
+    provider, region, name = _split_target(request.target)
 
     spec = _load_spec(provider, region, name)
     try:
@@ -154,3 +168,60 @@ def create_proposal(request: ProposalRequest) -> dict:
             raise HTTPException(503, str(exc)) from None
 
     return result
+
+
+class ChatMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=2000)
+
+
+class ChatRequest(BaseModel):
+    target: str = Field(examples=["aliyun/cn-hangzhou/web-sg"])
+    messages: list[ChatMessage] = Field(min_length=1, max_length=20)
+
+
+@app.post("/chat")
+def chat_endpoint(request: ChatRequest) -> dict:
+    provider, region, name = _split_target(request.target)
+    spec = _load_spec(provider, region, name)
+    observed = _observe(provider, region, name, live=False)
+
+    def describe() -> dict:
+        if observed["unsupported"]:
+            return {
+                "target": request.target,
+                "unsupported": observed["unsupported"],
+                "note": "读取不完整，不要据此下结论",
+            }
+        changes = model.diff(spec, observed)
+        level, findings = plan.judge(changes)
+        audit = [plan.judge_rule(rule, existing=True) for rule in observed["rules"]]
+        return {
+            "target": request.target,
+            "desired": spec["rules"],
+            "observed": observed["rules"],
+            "changes": changes,
+            "risk": {"level": level, "findings": findings},
+            "audit": [{"level": lv, "reason": why} for lv, why in audit],
+        }
+
+    def apply_proposal(arguments: dict) -> dict:
+        parsed = intent.parse(_normalise_tool_args(arguments))
+        updated = propose.apply_intent(spec, parsed)
+        changes = model.diff(updated, observed)
+        level, findings = plan.judge(changes)
+        return {
+            "intent": parsed,
+            "yaml": model.dump(updated),
+            "changes": changes,
+            "risk": {"level": level, "findings": findings},
+        }
+
+    try:
+        return chat.run(
+            [message.model_dump() for message in request.messages],
+            describe=describe,
+            propose=apply_proposal,
+        )
+    except llm.MissingKey as exc:
+        raise HTTPException(503, str(exc)) from None

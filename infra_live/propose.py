@@ -20,7 +20,6 @@ from __future__ import annotations
 import json
 import os
 import sys
-import urllib.request
 from datetime import datetime
 from pathlib import Path
 
@@ -28,6 +27,7 @@ import yaml
 
 from . import github_pr
 from . import intent
+from . import llm
 from . import model
 from . import plan
 
@@ -75,36 +75,14 @@ JSON 只允许两种形状：
 
 
 def call_model(text: str, ruleset: dict) -> dict:
-    """调 DeepSeek。没有 key 就直接失败，不静默降级。"""
-    key = os.environ.get("DEEPSEEK_API_KEY")
-    if not key:
-        raise SystemExit(
-            "缺少 DEEPSEEK_API_KEY。\n"
-            "离线调试可以用：python propose.py --intent intent.json"
-        )
-
-    payload = json.dumps(
-        {
-            "model": "deepseek-chat",
-            "messages": [
-                {"role": "system", "content": system_prompt(ruleset)},
-                {"role": "user", "content": text},
-            ],
-            "temperature": 0,
-            "response_format": {"type": "json_object"},
-        }
-    ).encode()
-
-    request = urllib.request.Request(
-        "https://api.deepseek.com/chat/completions",
-        data=payload,
-        headers={
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {key}",
-        },
+    """让模型填一个 JSON。缺 key 时抛 llm.MissingKey，由调用方翻译成给人看的话。"""
+    body = llm.complete(
+        [
+            {"role": "system", "content": system_prompt(ruleset)},
+            {"role": "user", "content": text},
+        ],
+        response_format={"type": "json_object"},
     )
-    with urllib.request.urlopen(request, timeout=60) as response:
-        body = json.load(response)
     return json.loads(body["choices"][0]["message"]["content"])
 
 

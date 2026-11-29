@@ -35,6 +35,8 @@ python3 -m venv .venv && .venv/bin/pip install -e ".[aliyun,service,test]"
 | `infra_live/apply.py` | 把差异落到「云」上，读回校验 |
 | `infra_live/intent.py` | 意图的 JSON Schema 与校验（Pydantic） |
 | `infra_live/propose.py` | 一句话 → 意图 JSON → 规则变更（`--pr` 直接开 PR） |
+| `infra_live/chat.py` | 对话：模型可以查、可以提议，**没有执行工具** |
+| `infra_live/llm.py` | 所有模型调用的唯一出口 |
 | `infra_live/github_pr.py` | 建分支 / 写文件 / 开 PR |
 | `infra_live/fmt.py` | 把 YAML 写成规范形 |
 | `infra_live/service.py` | HTTP 服务：只查询和提案，**没有 apply** |
@@ -182,6 +184,27 @@ PYTHON_IMAGE=docker.m.daocloud.io/library/python:3.12-slim docker compose up
 | `GET /targets` | 有哪些目标（从 `envs/` 目录树里扫出来） |
 | `GET /targets/{p}/{r}/{n}?live=false` | 这个目标差多少 + 现在安不安全 |
 | `POST /proposals` | 一句话 → 意图 → 新 YAML（可带 `open_pr`） |
+| `POST /chat` | 多轮对话；模型可调 `describe_target` 和 `propose_change` |
+
+### 对话怎么工作
+
+```bash
+curl -s localhost:8000/chat -H 'content-type: application/json' -d '{
+  "target": "aliyun/cn-hangzhou/web-sg",
+  "messages": [{"role": "user", "content": "这个安全组现在有什么风险？"}]
+}'
+```
+
+服务端只给模型两个工具：
+
+| 工具 | 作用 |
+|---|---|
+| `describe_target` | 读期望、现状、diff、巡检结论（只读） |
+| `propose_change` | 产出提案，走和 CLI 完全相同的 schema 校验和风险判定 |
+
+模型可以先查再改，也可以反问。**没有 `apply` 工具**——它想改云，唯一出路是让人类 merge 一个 PR。
+
+坏参数不会写进提案：错误会回给模型让它自己纠正，提案字段仍然是空。
 
 **这个服务里没有 `apply`，而且不应该有。** 执行权在 CI：merge 之后才跑，且只有那条路径持有写凭证。如果服务也能执行，"审批"就从 merge 变成了点按钮，GitOps 就失效了。
 

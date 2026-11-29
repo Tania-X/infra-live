@@ -13,7 +13,7 @@ import io
 import tempfile
 from pathlib import Path
 
-from infra_live import apply, audit, intent, model, plan, propose, reader
+from infra_live import apply, audit, chat, intent, llm, model, plan, propose, reader
 
 
 class Skip(Exception):
@@ -468,6 +468,125 @@ def test_service_proposal_without_model(tmp_path):
     assert "443/443" in body["yaml"]
     assert body["risk"]["level"] in {"低", "中", "高", "禁止合并"}
     assert "pr" not in body
+
+
+# 30. 对话：模型不调工具就直接回答
+def test_chat_plain_reply():
+    from fastapi.testclient import TestClient
+    from infra_live.service import app
+
+    original = llm.complete
+    llm.complete = lambda messages, **kw: {
+        "choices": [{"message": {"role": "assistant", "content": "你好"}}]
+    }
+    try:
+        body = TestClient(app).post(
+            "/chat",
+            json={"target": "aliyun/cn-hangzhou/web-sg", "messages": [{"role": "user", "content": "hi"}]},
+        ).json()
+    finally:
+        llm.complete = original
+
+    assert body["reply"] == "你好"
+    assert body["tool_calls"] == []
+    assert body["proposal"] is None
+
+
+# 31. 对话：先读现状再回答，工具调用留痕
+def test_chat_calls_describe_first():
+    from fastapi.testclient import TestClient
+    from infra_live.service import app
+
+    calls = []
+
+    def fake(messages, **kw):
+        if not calls:
+            calls.append("describe")
+            return {"choices": [{"message": {
+                "role": "assistant", "content": None,
+                "tool_calls": [{"id": "c1", "type": "function",
+                                "function": {"name": "describe_target", "arguments": "{}"}}],
+            }}]}
+        # 第二次调用时，前面那条 tool 结果应该已经在对话里
+        assert any(m.get("role") == "tool" for m in messages)
+        return {"choices": [{"message": {"role": "assistant", "content": "看过了"}}]}
+
+    original = llm.complete
+    llm.complete = fake
+    try:
+        body = TestClient(app).post(
+            "/chat",
+            json={"target": "aliyun/cn-hangzhou/web-sg", "messages": [{"role": "user", "content": "现状？"}]},
+        ).json()
+    finally:
+        llm.complete = original
+
+    assert body["tool_calls"] == ["describe_target"]
+    assert body["reply"] == "看过了"
+
+
+# 32. 对话：模型提提案，走的是和 CLI 完全相同的校验与风险判定
+def test_chat_proposal_is_validated():
+    from fastapi.testclient import TestClient
+    from infra_live.service import app
+
+    def fake(messages, **kw):
+        if messages[-1].get("role") != "tool":
+            return {"choices": [{"message": {
+                "role": "assistant", "content": None,
+                "tool_calls": [{"id": "c1", "type": "function", "function": {
+                    "name": "propose_change",
+                    "arguments": '{"op":"set","rule":{"ports":"443/443","peer":"203.0.113.0/24"}}',
+                }}],
+            }}]}
+        return {"choices": [{"message": {"role": "assistant", "content": "提案好了"}}]}
+
+    original = llm.complete
+    llm.complete = fake
+    try:
+        body = TestClient(app).post(
+            "/chat",
+            json={"target": "aliyun/cn-hangzhou/web-sg", "messages": [{"role": "user", "content": "收窄 443"}]},
+        ).json()
+    finally:
+        llm.complete = original
+
+    assert body["tool_calls"] == ["propose_change"]
+    assert body["proposal"]["intent"]["rule"]["peer"] == "203.0.113.0/24"
+    assert body["proposal"]["risk"]["level"] == "低"
+
+
+# 33. 对话：模型给坏参数时，错误回给模型，不写进提案
+def test_chat_rejects_bad_tool_arguments():
+    from fastapi.testclient import TestClient
+    from infra_live.service import app
+
+    seen = []
+
+    def fake(messages, **kw):
+        if messages[-1].get("role") != "tool":
+            return {"choices": [{"message": {
+                "role": "assistant", "content": None,
+                "tool_calls": [{"id": "c1", "type": "function", "function": {
+                    "name": "propose_change",
+                    "arguments": '{"op":"set","rule":{"ports":"70000","peer":"0.0.0.0/0"}}',
+                }}],
+            }}]}
+        seen.append(messages[-1]["content"])
+        return {"choices": [{"message": {"role": "assistant", "content": "端口不合法"}}]}
+
+    original = llm.complete
+    llm.complete = fake
+    try:
+        body = TestClient(app).post(
+            "/chat",
+            json={"target": "aliyun/cn-hangzhou/web-sg", "messages": [{"role": "user", "content": "开 70000"}]},
+        ).json()
+    finally:
+        llm.complete = original
+
+    assert body["proposal"] is None
+    assert "error" in seen[0]
 
 
 def main():
