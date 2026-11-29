@@ -324,6 +324,20 @@ export LANGFUSE_PUBLIC_KEY=... LANGFUSE_SECRET_KEY=... LANGFUSE_HOST=http://loca
 
 已经用假收集器验证过 SDK 发出的 OTLP 报文：根 span `chat`、子 span `llm.complete`（generation）、模型名、输入输出、usage、metadata.target 都在。
 
+## 开发流程
+
+main 受保护，**改动一律走 PR**。`plan` 和 `web` 两个检查必须绿才能合。
+
+```bash
+git switch -c feat/xxx
+# 改代码
+git commit -m "feat(scope): 一句话"
+git push -u origin feat/xxx
+# 然后去 GitHub 开 PR
+```
+
+版本用 tag（`v0.4.0`）。
+
 ## 部署
 
 ```bash
