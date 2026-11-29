@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, type TicketDetail, type TicketStatus, type TicketSummary } from "../api";
-import { Badge, DiffView } from "../components";
+import { Badge, ChangeList, DiffView } from "../components";
 
 const STATUS: Record<TicketStatus, string> = {
   draft: "草稿",
@@ -90,7 +90,10 @@ export function ProposalsPage() {
                   <td className="muted mono">{time(ticket.at)}</td>
                   <td className="muted">{ticket.utterance ?? "—"}</td>
                   <td>{ticket.risk ?? "—"}</td>
-                  <td>{STATUS[ticket.status]}</td>
+                  <td>
+                    {STATUS[ticket.status]}
+                    {ticket.noop && <span className="tag" style={{ marginLeft: 6 }}>无变更</span>}
+                  </td>
                   <td>
                     {ticket.pr ? (
                       <a className="pr" href={ticket.pr} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>
@@ -114,7 +117,7 @@ export function ProposalsPage() {
             <span className="tag">{STATUS[detail.status]}</span>
             {detail.risk && <Badge level={detail.risk as never} />}
             <button className="ghost" onClick={() => setDetail(null)}>关闭</button>
-            {detail.status === "draft" && (
+            {detail.status === "draft" && !detail.noop && (
               <button onClick={() => void openPr(detail.id)} disabled={busy}>开 PR</button>
             )}
             {detail.pr && (
@@ -123,10 +126,23 @@ export function ProposalsPage() {
           </div>
           <p className="muted">{detail.utterance}</p>
 
-          {detail.diff && (
+          {detail.noop ? (
+            <p className="muted">
+              这份提案和 Git 里现有内容一致，<strong>不会产生文件变更</strong>。
+            </p>
+          ) : (
+            detail.diff && (
+              <>
+                <h4>这个 PR 会改什么</h4>
+                <DiffView diff={detail.diff} />
+              </>
+            )
+          )}
+
+          {detail.changes.length > 0 && (
             <>
-              <h4>文件差异</h4>
-              <DiffView diff={detail.diff} />
+              <h4>云端和 Git 还差什么（不属于这个提案）</h4>
+              <ChangeList changes={detail.changes} />
             </>
           )}
           <details>

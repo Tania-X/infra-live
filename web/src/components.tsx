@@ -151,10 +151,21 @@ export function ProposalCard({ proposal }: { proposal: Proposal }) {
         <Badge level={proposal.risk.level} />
         <span className="muted">未执行 · 要人来开 PR 并 merge</span>
       </div>
+      {proposal.noop && (
+        <p className="muted">
+          这份提案和 Git 里现有内容一致，<strong>不会改变任何文件</strong>——想改的东西已经是这个状态。
+        </p>
+      )}
+
+      <h4>云端和 Git 还差什么</h4>
       <ChangeList changes={proposal.changes} />
 
-      <h4>文件差异</h4>
-      <DiffView diff={proposal.diff} />
+      {!proposal.noop && proposal.diff && (
+        <>
+          <h4>这个提案会改什么（文件差异）</h4>
+          <DiffView diff={proposal.diff} />
+        </>
+      )}
 
       <details>
         <summary>要写入的完整 YAML</summary>

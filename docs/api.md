@@ -129,6 +129,15 @@
 
 响应里还有 `ticket_id`：**每次变更一张 ticket，对应一个 PR**，分支名是 `proposal/<ticket_id>`。
 
+还有 `noop`：提案内容和 Git 现有文件一致时为 `true`——**这类 ticket 不会开 PR**（`POST /proposals/{id}/pr` 返回 409），它只说明"你要的效果已经是这个状态"。
+
+注意 ticket 里有两个不同的差异，别混：
+
+| 字段 | 比较的是 | 用途 |
+|---|---|---|
+| `diff` | Git 文件 → 提案文件 | 这个 PR 会改什么 |
+| `changes` | 期望 → 云端 | 云上还差什么（和这个 PR 无关） |
+
 ### 提案（ticket）接口
 
 | 接口 | 作用 |

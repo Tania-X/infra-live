@@ -903,7 +903,7 @@ def test_ticket_open_pr_without_token(tmp_path):
             utterance="收窄 443",
             intent={"op": "set"},
             yaml="name: x\nrules: []\n",
-            diff="",
+            diff="--- 当前\n+++ 提案\n",
             changes=[],
             risk="低",
         )

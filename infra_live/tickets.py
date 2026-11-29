@@ -73,6 +73,7 @@ def _row_to_dict(row: sqlite3.Row) -> dict:
         "intent": json.loads(row["intent_json"]) if row["intent_json"] else None,
         "yaml": row["yaml"],
         "diff": row["diff"],
+        "noop": not bool(row["diff"]),
         "changes": json.loads(row["changes_json"] or "[]"),
         "risk": row["risk"],
         "status": row["status"],

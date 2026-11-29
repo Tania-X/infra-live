@@ -224,6 +224,7 @@ def create_proposal(request: ProposalRequest) -> dict:
     result = {
         "target": request.target,
         "ticket_id": ticket["id"],
+        "noop": not diff_text,
         "intent": parsed,
         "yaml": yaml_text,
         "diff": diff_text,
@@ -311,6 +312,7 @@ def chat_endpoint(request: ChatRequest) -> dict:
             trace_id=local.id,
         )
         proposal["ticket_id"] = ticket["id"]
+        proposal["noop"] = not proposal.get("diff")
         if request.open_pr:
             try:
                 proposal["pr"] = _open_pr(ticket)
@@ -352,6 +354,8 @@ def _open_pr(ticket: dict) -> str:
     """给一张 ticket 开 PR。已经有 PR 就复用它——一张 ticket 只对应一个 PR。"""
     if ticket.get("pr"):
         return ticket["pr"]
+    if not ticket.get("diff"):
+        raise HTTPException(409, "这份提案没有文件变更，不需要开 PR")
 
     parts = (ticket["target"] or "").split("/")
     if len(parts) != 3:

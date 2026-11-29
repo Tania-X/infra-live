@@ -47,6 +47,7 @@ export interface TargetDetail {
 
 export interface Proposal {
   ticket_id?: string | null;
+  noop?: boolean;
   intent: Record<string, unknown>;
   yaml: string;
   diff: string;
@@ -163,6 +164,7 @@ export type TicketStatus = "draft" | "pr_open" | "merged" | "applied" | "closed"
 
 export interface TicketSummary {
   id: string;
+  noop: boolean;
   at: string;
   target: string | null;
   utterance: string | null;

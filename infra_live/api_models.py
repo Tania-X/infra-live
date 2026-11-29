@@ -94,6 +94,7 @@ class TargetDetail(BaseModel):
 
 class ProposalOut(BaseModel):
     ticket_id: str | None = Field(default=None, description="提案的身份证")
+    noop: bool = Field(default=False, description="提案和 Git 现有内容一致，不会产生文件变更")
     intent: dict = Field(description="已过 schema 校验的意图")
     yaml: str = Field(description="这份提案会写入的完整 YAML")
     diff: str = Field(description="统一 diff：当前文件 → 提案文件")
@@ -203,6 +204,7 @@ class TraceDetail(TraceSummary):
 
 class TicketSummary(BaseModel):
     id: str
+    noop: bool = Field(default=False, description="这份提案不会改动文件")
     at: str
     target: str | None = None
     utterance: str | None = None
