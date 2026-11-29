@@ -88,6 +88,15 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _display_target(spec_path: Path) -> str:
+    """台账里写的目标名。路径不合约定时退回文件名，别因为展示失败而中断对账。"""
+    try:
+        provider, region, name = reader.target_from_path(spec_path)
+        return f"{provider}/{region}/{name}"
+    except ValueError:
+        return spec_path.stem
+
+
 def _read_target(args, spec_path: Path) -> tuple[dict, str, bool]:
     """返回 (observed, 数据来源标签, 是否实时)。"""
     if args.live:
@@ -208,9 +217,8 @@ def main(argv: list[str]) -> int:
         except (RuntimeError, ValueError) as exc:
             print(f"⛔ 读不到云端：{exc}")
             return EXIT_UNREADABLE
-        provider, region, name = reader.target_from_path(spec_path)
         code, _ = check(
-            spec, observed, f"{provider}/{region}/{name}",
+            spec, observed, _display_target(spec_path),
             args=args, spec_path=spec_path, live=live, cloud=cloud,
         )
         return code
@@ -234,7 +242,7 @@ def main(argv: list[str]) -> int:
             worst = max(worst, EXIT_UNREADABLE)
             continue
         code, summary = check(
-            spec, observed, f"{provider}/{region}/{name}",
+            spec, observed, _display_target(spec_path),
             args=args, spec_path=spec_path, live=live, cloud=cloud,
         )
         rows.append((f"{provider}/{region}/{name}", summary))

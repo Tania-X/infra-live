@@ -626,10 +626,12 @@ def test_openapi_has_response_schemas():
     schema = app.openapi()
     assert set(schema["paths"]) == {
         "/health", "/targets", "/targets/{provider}/{region}/{name}",
-        "/proposals", "/chat",
+        "/proposals", "/chat", "/governance",
     }
     names = set(schema["components"]["schemas"])
-    for required in ("TargetDetail", "ProposalResponse", "ChatOut", "RuleOut", "AddChange"):
+    for required in (
+        "TargetDetail", "ProposalResponse", "ChatOut", "RuleOut", "AddChange", "Governance",
+    ):
         assert required in names
 
     changes = schema["components"]["schemas"]["TargetDetail"]["properties"]["changes"]
