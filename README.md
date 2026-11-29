@@ -39,7 +39,9 @@ python3 -m venv .venv && .venv/bin/pip install -e ".[aliyun,service,test]"
 | `infra_live/llm.py` | 所有模型调用的唯一出口 |
 | `infra_live/github_pr.py` | 建分支 / 写文件 / 开 PR |
 | `infra_live/fmt.py` | 把 YAML 写成规范形 |
-| `infra_live/service.py` | HTTP 服务：只查询和提案，**没有 apply** |
+| `infra_live/service.py` | HTTP 服务：只查询、对话和提案，**没有 apply** |
+| `infra_live/api_models.py` | 和前端的契约：请求/响应形状，导出 OpenAPI |
+| `docs/api.md` | 给人看的接口契约（前端照着这个写） |
 | `infra_live/cli.py` | 命令行入口：`infra-live <plan|audit|apply|propose|fmt|serve>` |
 | `tests.py` | 25 条行为测试，不依赖 pytest |
 | `pyproject.toml` | 包元数据、依赖、命令行入口 |
@@ -185,6 +187,8 @@ PYTHON_IMAGE=docker.m.daocloud.io/library/python:3.12-slim docker compose up
 | `GET /targets/{p}/{r}/{n}?live=false` | 这个目标差多少 + 现在安不安全 |
 | `POST /proposals` | 一句话 → 意图 → 新 YAML（可带 `open_pr`） |
 | `POST /chat` | 多轮对话；模型可调 `describe_target` 和 `propose_change` |
+
+**契约**：`/openapi.json` 有全部响应 schema（含 `changes` 的判别联合），可以直接 `npx openapi-typescript http://127.0.0.1:8000/openapi.json -o web/src/api-types.ts`。人读版在 [docs/api.md](docs/api.md)。
 
 ### 对话怎么工作
 

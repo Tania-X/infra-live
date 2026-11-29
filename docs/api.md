@@ -1,0 +1,161 @@
+# API 契约
+
+服务默认跑在 `http://127.0.0.1:8000`。机器可读的版本在 `/openapi.json`，交互式文档在 `/docs`。
+
+**这个服务没有 `apply` 接口，而且不应该有。** 执行权在 CI：merge 之后才跑，且只有那条路径持有写凭证。
+
+## 通用约定
+
+- 字段一律 **snake_case**（前端自己转 camelCase）
+- 请求和响应都是 `application/json`
+- 没有认证、没有限流：只能跑在本机或内网
+- 错误一律长这样：
+
+```json
+{
+  "error": {
+    "code": 409,
+    "message": "读取不完整，不能给结论",
+    "details": { "unsupported": [ ... ] }
+  }
+}
+```
+
+| 状态码 | 含义 |
+|---|---|
+| 400 | 参数不对（比如 target 不是 `provider/region/name`） |
+| 404 | 目标不存在 |
+| 409 | 读取不完整，不能给结论 |
+| 422 | 意图不合规 / 请求格式不对 |
+| 502 | 云端读取失败 |
+| 503 | 缺模型 key 或 GitHub token |
+
+## 枚举与语义
+
+**`changes`** 是以 `kind` 为判别键的联合类型：
+
+| kind | 含义 | 字段 |
+|---|---|---|
+| `add` | 期望里有、现状里没有 | `rule`, `position` |
+| `remove` | 现状里有、期望里没有 | `rule`, `position` |
+| `modify` | 同一个「端口组」被改了 | `before`, `after` |
+| `reorder` | 共有规则的先后变了 | `before[]`, `after[]` |
+
+「端口组」= 同方向 + 同协议 + 同端口 + 同地址族。
+
+**风险等级** `risk.level` 有四个取值：`低` / `中` / `高` / `禁止合并`。
+
+这里有两个不同的风险，别混：
+
+- `risk` —— **这次变更**有多危险（plan 的结论）
+- `audit[].level` —— **现状本身**有多危险（巡检的结论）
+
+同一份数据里，`risk.level` 可能是「低」（因为改动是收窄），而 `audit` 里有「禁止合并」（因为现状里 22 对全网开放）。两者都对。
+
+## GET /health
+
+```json
+{ "status": "ok" }
+```
+
+## GET /targets
+
+从 `envs/` 目录树里发现的目标：
+
+```json
+[
+  {
+    "provider": "aliyun",
+    "region": "cn-hangzhou",
+    "name": "web-sg",
+    "path": "envs/aliyun/cn-hangzhou/web-sg.yaml"
+  }
+]
+```
+
+## GET /targets/{provider}/{region}/{name}
+
+查询参数：`live=false`（默认读本地快照，`true` 直接读云端，需要云凭证）。
+
+```json
+{
+  "target": "aliyun/cn-hangzhou/web-sg",
+  "source": "snapshot",
+  "desired": [ { "direction": "ingress", "protocol": "tcp", "ports": "443/443",
+                 "peer": "203.0.113.0/24", "action": "accept", "note": "HTTPS" } ],
+  "observed": [ { "...": "..." } ],
+  "changes": [
+    { "kind": "modify",
+      "before": { "...": "..." },
+      "after":  { "...": "..." } }
+  ],
+  "risk": { "level": "低", "findings": ["[低] 对端收窄：0.0.0.0/0 → 203.0.113.0/24"] },
+  "audit": [ { "level": "禁止合并", "reason": "22/22 对全网（0.0.0.0/0）开放，且是管理端口" } ]
+}
+```
+
+`source` 只有两种：`snapshot`（本地快照）、`live`（实时读云端）。
+
+## POST /proposals
+
+请求：
+
+```json
+{
+  "target": "aliyun/cn-hangzhou/web-sg",
+  "text": "把 443 收窄到公司网段",
+  "open_pr": false
+}
+```
+
+响应（`open_pr=false` 时 `pr` 为 `null`）：
+
+```json
+{
+  "target": "aliyun/cn-hangzhou/web-sg",
+  "intent": { "op": "set", "rule": { "...": "..." } },
+  "yaml": "name: web-sg\nrules:\n  - direction: ingress\n...",
+  "changes": [ "..." ],
+  "risk": { "level": "低", "findings": [ "..." ] },
+  "pr": null
+}
+```
+
+`intent` 是模型输出经过 schema 校验后的结果；`yaml` 是这份提案会写入的完整文件内容。
+
+## POST /chat
+
+请求：
+
+```json
+{
+  "target": "aliyun/cn-hangzhou/web-sg",
+  "messages": [
+    { "role": "user", "content": "这个安全组现在有什么风险？" }
+  ]
+}
+```
+
+响应：
+
+```json
+{
+  "reply": "SSH 22 对全网开放，巡检结论是禁止合并……",
+  "tool_calls": ["describe_target"],
+  "proposal": null
+}
+```
+
+- 服务端**无状态**：多轮对话由前端把历史一起带上（最多 20 条）
+- `tool_calls` 是这次用到的工具名，按顺序：`describe_target` / `propose_change`
+- 模型提出变更时，`proposal` 里是和 `POST /proposals` 同构的提案；仍需要人来开 PR
+
+模型只有两个工具，**没有 apply**。它想改云，唯一出路是让人类 merge 一个 PR。
+
+## 前端类型
+
+`/openapi.json` 里所有响应都有 schema（包括 `changes` 的判别联合）。用 `openapi-typescript` 可以直接生成 TS 类型：
+
+```bash
+npx openapi-typescript http://127.0.0.1:8000/openapi.json -o web/src/api-types.ts
+```

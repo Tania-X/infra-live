@@ -467,7 +467,7 @@ def test_service_proposal_without_model(tmp_path):
     body = response.json()
     assert "443/443" in body["yaml"]
     assert body["risk"]["level"] in {"低", "中", "高", "禁止合并"}
-    assert "pr" not in body
+    assert body.get("pr") is None
 
 
 # 30. 对话：模型不调工具就直接回答
@@ -587,6 +587,41 @@ def test_chat_rejects_bad_tool_arguments():
 
     assert body["proposal"] is None
     assert "error" in seen[0]
+
+
+# 34. 契约：所有响应都有 schema，前端才能生成类型
+def test_openapi_has_response_schemas():
+    from infra_live.service import app
+
+    schema = app.openapi()
+    assert set(schema["paths"]) == {
+        "/health", "/targets", "/targets/{provider}/{region}/{name}",
+        "/proposals", "/chat",
+    }
+    names = set(schema["components"]["schemas"])
+    for required in ("TargetDetail", "ProposalResponse", "ChatOut", "RuleOut", "AddChange"):
+        assert required in names
+
+    changes = schema["components"]["schemas"]["TargetDetail"]["properties"]["changes"]
+    assert changes["items"]["discriminator"]["propertyName"] == "kind"
+
+
+# 35. 契约：错误一律是 {"error": {"code", "message", "details"}}
+def test_error_envelope_is_uniform():
+    from fastapi.testclient import TestClient
+    from infra_live.service import app
+
+    client = TestClient(app)
+
+    missing = client.get("/targets/aliyun/cn-hangzhou/nope")
+    assert missing.status_code == 404
+    assert missing.json()["error"]["code"] == 404
+    assert missing.json()["error"]["message"]
+
+    invalid = client.post("/proposals", json={"target": "aliyun/cn-hangzhou/web-sg"})
+    assert invalid.status_code == 422
+    assert invalid.json()["error"]["code"] == 422
+    assert invalid.json()["error"]["details"]
 
 
 def main():

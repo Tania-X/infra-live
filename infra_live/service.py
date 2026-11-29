@@ -1,31 +1,38 @@
 #!/usr/bin/env python3
-"""HTTP 服务：查询 + 提案。
+"""HTTP 服务：查询、对话、提案。
 
 **这个服务里没有 apply，也不应该有。**
 
 执行权在 CI：merge 之后才跑 apply，且只有那条路径持有写凭证。
 如果服务也能执行，"审批"就从 merge 变成了点按钮，GitOps 就失效了。
-所以这里只做两件事：
 
-    GET  /targets                     有哪些目标（从 envs/ 目录树里看出来）
-    GET  /targets/{p}/{r}/{n}         这个目标现在差多少、安不安全
-    POST /proposals                   一句话 → 意图 → 新 YAML（可选开 PR）
-
+接口契约见 `infra_live/api_models.py`，人类可读版在 `docs/api.md`。
 启动：
-    pip install -e ".[service]"
-    uvicorn infra_live.service:app --reload
+    infra-live serve
+    # 或 uvicorn infra_live.service:app --reload
 """
 
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Literal
 
 import yaml
-from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel, Field
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 
 from . import chat, intent, llm, model, plan, propose, reader
+from .api_models import (
+    ChatOut,
+    ChatRequest,
+    HealthOut,
+    ProposalOut,
+    ProposalRequest,
+    ProposalResponse,
+    TargetDetail,
+    TargetSummary,
+)
 
 app = FastAPI(
     title="infra-live",
@@ -35,21 +42,50 @@ app = FastAPI(
 
 CURRENT = Path("current.json")
 
+# 所有错误都长一个样：{"error": {"code", "message", "details"}}
+ERROR_RESPONSES = {
+    400: {"model": dict, "description": "请求不合法"},
+    404: {"model": dict, "description": "目标不存在"},
+    409: {"model": dict, "description": "读取不完整，不能给结论"},
+    422: {"model": dict, "description": "意图不合规"},
+    502: {"model": dict, "description": "云端读取失败"},
+    503: {"model": dict, "description": "缺少模型或 GitHub 凭证"},
+}
+
+
+@app.exception_handler(HTTPException)
+async def _http_error(_: Request, exc: HTTPException) -> JSONResponse:
+    detail = exc.detail
+    if isinstance(detail, dict):
+        message = str(detail.get("message", "请求失败"))
+        details = {k: v for k, v in detail.items() if k != "message"} or None
+    else:
+        message, details = str(detail), None
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"error": {"code": exc.status_code, "message": message, "details": details}},
+    )
+
+
+@app.exception_handler(RequestValidationError)
+async def _validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
+    return JSONResponse(
+        status_code=422,
+        content={
+            "error": {
+                "code": 422,
+                "message": "请求格式不对",
+                "details": jsonable_encoder(exc.errors()),
+            }
+        },
+    )
+
 
 def _split_target(target: str) -> tuple[str, str, str]:
     parts = target.split("/")
     if len(parts) != 3:
         raise HTTPException(400, "target 应该是 provider/region/name")
     return parts[0], parts[1], parts[2]
-
-
-def _normalise_tool_args(arguments: dict) -> dict:
-    """模型给的工具参数可能带多余字段，这里只留意图需要的部分。"""
-    if arguments.get("op") == "set":
-        rule = arguments.get("rule") or {}
-        return {"op": "set", "rule": {k: v for k, v in rule.items() if v is not None}}
-    keep = ("direction", "protocol", "ports")
-    return {"op": "remove", **{k: arguments[k] for k in keep if arguments.get(k)}}
 
 
 def _spec_path(provider: str, region: str, name: str) -> Path:
@@ -74,31 +110,53 @@ def _observe(provider: str, region: str, name: str, live: bool) -> dict:
         raise HTTPException(502, f"读不到云端现状：{exc}") from None
 
 
-def _changes(changes: list[dict]) -> list[dict]:
-    """把 diff 结果原样返回；里面的规则本身就是普通 dict，可以直接序列化。"""
-    return changes
+def _normalise_tool_args(arguments: dict) -> dict:
+    """模型给的工具参数可能带多余字段，这里只留意图需要的部分。"""
+    if arguments.get("op") == "set":
+        rule = arguments.get("rule") or {}
+        return {"op": "set", "rule": {k: v for k, v in rule.items() if v is not None}}
+    keep = ("direction", "protocol", "ports")
+    return {"op": "remove", **{k: arguments[k] for k in keep if arguments.get(k)}}
 
 
-@app.get("/health")
+def _detail(spec: dict, observed: dict, target: str, source: str) -> dict:
+    changes = model.diff(spec, observed)
+    level, findings = plan.judge(changes)
+    return {
+        "target": target,
+        "source": source,
+        "desired": spec["rules"],
+        "observed": observed["rules"],
+        "changes": changes,
+        "risk": {"level": level, "findings": findings},
+        "audit": [
+            {"level": lv, "reason": why}
+            for lv, why in (plan.judge_rule(r, existing=True) for r in observed["rules"])
+        ],
+    }
+
+
+@app.get("/health", response_model=HealthOut)
 def health() -> dict:
     return {"status": "ok"}
 
 
-@app.get("/targets")
+@app.get("/targets", response_model=list[TargetSummary])
 def targets() -> list[dict]:
     result = []
     for path in sorted(Path("envs").rglob("*.yaml")):
         provider, region, name = reader.target_from_path(path)
-        result.append({
-            "provider": provider,
-            "region": region,
-            "name": name,
-            "path": str(path),
-        })
+        result.append(
+            {"provider": provider, "region": region, "name": name, "path": str(path)}
+        )
     return result
 
 
-@app.get("/targets/{provider}/{region}/{name}")
+@app.get(
+    "/targets/{provider}/{region}/{name}",
+    response_model=TargetDetail,
+    responses=ERROR_RESPONSES,
+)
 def target(provider: str, region: str, name: str, live: bool = False) -> dict:
     spec = _load_spec(provider, region, name)
     observed = _observe(provider, region, name, live)
@@ -112,34 +170,18 @@ def target(provider: str, region: str, name: str, live: bool = False) -> dict:
             },
         )
 
-    changes = model.diff(spec, observed)
-    level, findings = plan.judge(changes)
-    audit = [plan.judge_rule(rule, existing=True) for rule in observed["rules"]]
-
-    return {
-        "target": f"{provider}/{region}/{name}",
-        "source": "live" if live else "snapshot",
-        "desired": spec["rules"],
-        "observed": observed["rules"],
-        "changes": _changes(changes),
-        "risk": {"level": level, "findings": findings},
-        "audit": [{"level": lv, "reason": why} for lv, why in audit],
-    }
+    return _detail(spec, observed, f"{provider}/{region}/{name}", "live" if live else "snapshot")
 
 
-class ProposalRequest(BaseModel):
-    target: str = Field(description="provider/region/name", examples=["aliyun/cn-hangzhou/web-sg"])
-    text: str = Field(min_length=1, max_length=500, description="一句话变更")
-    open_pr: bool = Field(default=False, description="是否直接开 PR（写 Git，不碰云）")
-
-
-@app.post("/proposals")
+@app.post("/proposals", response_model=ProposalResponse, responses=ERROR_RESPONSES)
 def create_proposal(request: ProposalRequest) -> dict:
     provider, region, name = _split_target(request.target)
-
     spec = _load_spec(provider, region, name)
+
     try:
         parsed, updated = propose.build(request.text, spec)
+    except llm.MissingKey as exc:
+        raise HTTPException(503, str(exc)) from None
     except ValueError as exc:
         raise HTTPException(422, f"意图不合规：{exc}") from None
 
@@ -151,7 +193,7 @@ def create_proposal(request: ProposalRequest) -> dict:
         "target": request.target,
         "intent": parsed,
         "yaml": model.dump(updated),
-        "changes": _changes(changes),
+        "changes": changes,
         "risk": {"level": level, "findings": findings},
     }
 
@@ -170,17 +212,7 @@ def create_proposal(request: ProposalRequest) -> dict:
     return result
 
 
-class ChatMessage(BaseModel):
-    role: Literal["user", "assistant"]
-    content: str = Field(min_length=1, max_length=2000)
-
-
-class ChatRequest(BaseModel):
-    target: str = Field(examples=["aliyun/cn-hangzhou/web-sg"])
-    messages: list[ChatMessage] = Field(min_length=1, max_length=20)
-
-
-@app.post("/chat")
+@app.post("/chat", response_model=ChatOut, responses=ERROR_RESPONSES)
 def chat_endpoint(request: ChatRequest) -> dict:
     provider, region, name = _split_target(request.target)
     spec = _load_spec(provider, region, name)
@@ -193,17 +225,9 @@ def chat_endpoint(request: ChatRequest) -> dict:
                 "unsupported": observed["unsupported"],
                 "note": "读取不完整，不要据此下结论",
             }
-        changes = model.diff(spec, observed)
-        level, findings = plan.judge(changes)
-        audit = [plan.judge_rule(rule, existing=True) for rule in observed["rules"]]
-        return {
-            "target": request.target,
-            "desired": spec["rules"],
-            "observed": observed["rules"],
-            "changes": changes,
-            "risk": {"level": level, "findings": findings},
-            "audit": [{"level": lv, "reason": why} for lv, why in audit],
-        }
+        detail = _detail(spec, observed, request.target, "snapshot")
+        detail.pop("source")
+        return detail
 
     def apply_proposal(arguments: dict) -> dict:
         parsed = intent.parse(_normalise_tool_args(arguments))
