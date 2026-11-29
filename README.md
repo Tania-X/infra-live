@@ -7,7 +7,7 @@
 ## 跑起来
 
 ```bash
-python3 -m venv .venv && .venv/bin/pip install pyyaml pydantic
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 
 .venv/bin/python fmt.py                           # 把 envs/*.yaml 写成规范形
 .venv/bin/python fmt.py --check                   # 只检查（CI 用，不规范就返回 1）
