@@ -16,3 +16,7 @@ docker-compose.override.yml
 .env
 *.md
 !README.md
+
+# 前端依赖和构建产物不进镜像上下文
+web/node_modules/
+web/dist/

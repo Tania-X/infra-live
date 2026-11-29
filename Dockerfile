@@ -3,8 +3,19 @@
 #   docker run --rm -p 8000:8000 infra-live serve --host 0.0.0.0   # 服务
 
 # 默认用官方镜像；国内拉不动时可以换源：
-#   docker build --build-arg PYTHON_IMAGE=docker.m.daocloud.io/library/python:3.12-slim .
+#   docker build --build-arg PYTHON_IMAGE=... --build-arg NODE_IMAGE=... .
+ARG NODE_IMAGE=node:22-alpine
 ARG PYTHON_IMAGE=python:3.12-slim
+
+# ---- 先把前端打包出来 ----
+FROM ${NODE_IMAGE} AS web
+WORKDIR /web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY web ./
+RUN npm run build
+
+# ---- 再把 Python 包和前端产物装进运行镜像 ----
 FROM ${PYTHON_IMAGE}
 
 ENV PYTHONUNBUFFERED=1 \
@@ -25,6 +36,7 @@ RUN useradd --create-home --uid 10001 app
 # 实际使用时用卷挂载覆盖（见 compose.yaml）。
 COPY --chown=app:app envs ./envs
 COPY --chown=app:app current.json ./
+COPY --from=web --chown=app:app /web/dist ./web/dist
 
 USER app
 

@@ -10,12 +10,28 @@ on:
       - "pyproject.toml"
       - "infra_live/**"
       - "envs/**"
+      - "web/**"
       - ".github/workflows/docker.yml"
   push:
     branches: [main]
     paths: *paths
 
 jobs:
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+
   image:
     runs-on: ubuntu-latest
     steps:

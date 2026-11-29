@@ -1,0 +1,90 @@
+// 和快照里的字段保持一致：snake_case，不在这里转驼峰，
+// 免得「后端改字段名、前端悄悄变空」这种问题。
+
+export type Level = "低" | "中" | "高" | "禁止合并";
+
+export interface Rule {
+  direction: string;
+  protocol: string;
+  ports: string;
+  peer: string;
+  action: string;
+  note: string;
+}
+
+export type Change =
+  | { kind: "add"; rule: Rule; position: number }
+  | { kind: "remove"; rule: Rule; position: number }
+  | { kind: "modify"; before: Rule; after: Rule }
+  | { kind: "reorder"; before: Rule[]; after: Rule[] };
+
+export interface Risk {
+  level: Level;
+  findings: string[];
+}
+
+export interface AuditFinding {
+  level: Level;
+  reason: string;
+}
+
+export interface TargetSummary {
+  provider: string;
+  region: string;
+  name: string;
+  path: string;
+}
+
+export interface TargetDetail {
+  target: string;
+  source: "snapshot" | "live";
+  desired: Rule[];
+  observed: Rule[];
+  changes: Change[];
+  risk: Risk;
+  audit: AuditFinding[];
+}
+
+export interface Proposal {
+  intent: Record<string, unknown>;
+  yaml: string;
+  changes: Change[];
+  risk: Risk;
+  pr?: string | null;
+}
+
+export interface ChatOut {
+  reply: string;
+  tool_calls: string[];
+  proposal: Proposal | null;
+}
+
+export interface Msg {
+  role: "user" | "assistant";
+  content: string;
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(path, {
+    headers: { "content-type": "application/json" },
+    ...init,
+  });
+  const body = await response.json().catch(() => null);
+  if (!response.ok) {
+    // 后端所有错误都是 {error: {code, message, details}}
+    const message = body?.error?.message ?? `HTTP ${response.status}`;
+    throw new Error(message);
+  }
+  return body as T;
+}
+
+export const api = {
+  health: () => request<{ status: string }>("/health"),
+  targets: () => request<TargetSummary[]>("/targets"),
+  target: (target: string) => request<TargetDetail>(`/targets/${target}`),
+  chat: (target: string, messages: Msg[]) =>
+    request<ChatOut>("/chat", {
+      method: "POST",
+      body: JSON.stringify({ target, messages }),
+    }),
+};

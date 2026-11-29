@@ -42,6 +42,7 @@ python3 -m venv .venv && .venv/bin/pip install -e ".[aliyun,service,test]"
 | `infra_live/service.py` | HTTP 服务：只查询、对话和提案，**没有 apply** |
 | `infra_live/api_models.py` | 和前端的契约：请求/响应形状，导出 OpenAPI |
 | `docs/api.md` | 给人看的接口契约（前端照着这个写） |
+| `web/` | 前端：Vite + React + TS，三页（资源 / 对话 / 关于） |
 | `infra_live/cli.py` | 命令行入口：`infra-live <plan|audit|apply|propose|fmt|serve>` |
 | `tests.py` | 25 条行为测试，不依赖 pytest |
 | `pyproject.toml` | 包元数据、依赖、命令行入口 |
@@ -172,6 +173,19 @@ PYTHON_IMAGE=docker.m.daocloud.io/library/python:3.12-slim docker compose up
 ```
 
 `compose.yaml` 里两个密钥都从宿主环境读，**不要**写进文件——它是要进 Git 的。
+
+## 界面
+
+![资源](docs/screenshot-resources.png)
+
+![对话](docs/screenshot-chat.png)
+
+前端在 `web/`：Vite + React + TypeScript。构建产物由 `infra-live serve` 直接托管，所以起服务就是完整应用。
+
+```bash
+cd web && npm install && npm run dev   # 开发，自动代理到 127.0.0.1:8000
+cd web && npm run build                # 产物进 web/dist，被 FastAPI 托管
+```
 
 ## HTTP 服务
 

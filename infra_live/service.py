@@ -21,6 +21,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from . import chat, intent, llm, model, plan, propose, reader
 from .api_models import (
@@ -249,3 +250,10 @@ def chat_endpoint(request: ChatRequest) -> dict:
         )
     except llm.MissingKey as exc:
         raise HTTPException(503, str(exc)) from None
+
+
+# 前端打包产物存在就直接托管：`infra-live serve` 一条命令就是完整应用。
+# 没有 dist 也不影响 API 和 /docs（比如只跑测试时）。
+WEB_DIST = Path("web/dist")
+if WEB_DIST.exists():
+    app.mount("/", StaticFiles(directory=WEB_DIST, html=True), name="web")
