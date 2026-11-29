@@ -28,6 +28,7 @@ python3 -m venv .venv && .venv/bin/pip install pyyaml
 | `envs/*.yaml` | 期望状态。人写的、Git 存的、以后 AI 也只写这个 |
 | `demos/*.yaml` | 反面样例，**CI 不检查**——故意写坏的样本不该让每次 PR 都变红 |
 | `current.json` | 云端现状。用一份快照假装，还不真连云 |
+| `reader.py` | 读取现状；读不懂的规则单独报告，不猜 |
 | `model.py` | 规范形 + 比对：`parse` / `dump` / `diff` |
 | `plan.py` | 判风险 + 打印 |
 | `propose.py` | 一句话 → 意图 JSON → 规则变更（`--pr` 直接开 PR） |
@@ -95,6 +96,40 @@ export GITHUB_TOKEN=... GITHUB_REPO=Tania-X/infra-live GITHUB_BASE=v0
 
 模型不写 YAML、不判风险、不执行。它给的是"想要什么"，差多少、危不危险仍然是 `plan.py` 算的。
 模型多给一个字段（比如偷偷塞个 `"risk": "low"`），直接拒绝。
+
+## 读取：读不懂就停下
+
+真实安全组里会有我们表达不了的东西——引用另一个安全组（只有 `source_group_id`，没有 CIDR）、前缀列表、其他厂商的特有字段。
+
+这类规则如果被悄悄丢掉，diff 就会得出"云上没这条规则"的结论，然后提议把本来存在的东西再加一遍。
+
+所以 `reader.py` 的约定是：
+
+```
+{"name": ..., "rules": [...], "unsupported": [{"raw": {...}, "reason": "..."}]}
+```
+
+plan 看到 `unsupported` 非空，**直接退出码 3，不给结论**：
+
+```bash
+.venv/bin/python plan.py envs/web-sg.yaml demos/web-sg-unsupported.json
+# ⛔ 读取不完整：有 1 条规则无法表达
+#   · direction=ingress protocol=tcp ports=5432/5432 source_group_id=sg-bp1appservers
+# 退出码 3
+```
+
+确实要跳过：`--ignore-unrepresentable`，结果里会一直带着警告。
+
+接阿里云时只需要再写一个 `read_aliyun()`，返回同样的形状——这就是"只改实现层"的具体含义。
+
+## 退出码
+
+| 码 | 含义 |
+|---|---|
+| 0 | 可合并（低 / 中） |
+| 1 | 高风险，需人工逐条确认 |
+| 2 | 禁止合并（如管理端口对全网开放） |
+| 3 | 读取不完整，结论不可用 |
 
 ## 现在**不**做的事
 

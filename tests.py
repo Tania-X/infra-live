@@ -6,9 +6,13 @@
 每条测试只回答一个问题：这个行为以后会不会被我改坏。
 """
 
+import contextlib
+import io
+
 import model
 import plan
 import propose
+import reader
 
 
 def ruleset(*rules):
@@ -129,6 +133,35 @@ def test_propose_remove_by_port_group():
     )
     updated = propose.apply_intent(base, intent)
     assert [r["ports"] for r in updated["rules"]] == ["443/443"]
+
+
+# 10. 读不全时必须拒绝出结论，而不是给一个漏掉的 diff
+def test_unreadable_snapshot_returns_3():
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        code = plan.main(["plan.py", "envs/web-sg.yaml", "demos/web-sg-unsupported.json"])
+    assert code == plan.EXIT_UNREADABLE
+    assert "读取不完整" in out.getvalue()
+    assert "source_group_id=sg-bp1appservers" in out.getvalue()
+
+
+# 11. 显式忽略之后才继续，并且结果里一直带着警告
+def test_unreadable_can_be_ignored_explicitly():
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        code = plan.main([
+            "plan.py", "envs/web-sg.yaml", "demos/web-sg-unsupported.json",
+            "--ignore-unrepresentable",
+        ])
+    assert code == 0
+    assert "已忽略 1 条无法表达的规则" in out.getvalue()
+
+
+# 12. 正常的快照没有 unsupported，reader 返回空列表
+def test_fixture_reader_reports_nothing_unreadable():
+    observed = reader.read_fixture("current.json")
+    assert observed["unsupported"] == []
+    assert len(observed["rules"]) == 3
 
 
 # 10. 提案：模型多给字段 / 编造 op，一律拒绝

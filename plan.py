@@ -24,6 +24,7 @@ from pathlib import Path
 import yaml
 
 import model
+import reader
 
 # 对全网开放就拉响警报的端口（管理面 + 数据面）
 DANGER_PORTS = {22, 3389, 3306, 5432, 6379, 9200, 11211, 27017}
@@ -32,6 +33,7 @@ WORLD = {"0.0.0.0/0", "::/0"}
 
 LEVELS = ["低", "中", "高", "禁止合并"]
 EXIT_CODE = {"低": 0, "中": 0, "高": 1, "禁止合并": 2}
+EXIT_UNREADABLE = 3
 
 
 def port_span(rule: dict) -> tuple[int, int]:
@@ -203,16 +205,50 @@ def render(
     return "\n".join(lines)
 
 
+def unreadable_lines(observed: dict) -> list[str]:
+    """把"读不懂的规则"整理成人话。"""
+    lines = [f'⛔ 读取不完整：有 {len(observed["unsupported"])} 条规则无法表达', ""]
+    for item in observed["unsupported"]:
+        raw = item["raw"]
+        summary = " ".join(
+            f"{k}={v}" for k, v in raw.items()
+        )
+        lines.append(f"  · {summary}")
+        lines.append(f"    原因：{item['reason']}")
+    lines += [
+        "",
+        "这些规则没有参与比对。带着它们算出的 diff 是错的，",
+        "所以这里直接停下，而不是给你一个看起来正常、实际漏掉的结论。",
+        "确实要跳过它们：加 --ignore-unrepresentable（结果里会一直带着警告）。",
+        "",
+        f"退出码 {EXIT_UNREADABLE}（3=读取不完整，结论不可用）",
+    ]
+    return lines
+
+
 def main(argv: list[str]) -> int:
-    spec_path = argv[1] if len(argv) > 1 else "envs/web-sg.yaml"
-    current_path = argv[2] if len(argv) > 2 else "current.json"
+    ignore = "--ignore-unrepresentable" in argv
+    args = [a for a in argv[1:] if not a.startswith("--")]
+    spec_path = args[0] if len(args) > 0 else "envs/web-sg.yaml"
+    current_path = args[1] if len(args) > 1 else "current.json"
 
     spec = model.parse_ruleset(yaml.safe_load(Path(spec_path).read_text(encoding="utf-8")))
-    current = model.parse_ruleset(json.loads(Path(current_path).read_text(encoding="utf-8")))
+    observed = reader.read_fixture(current_path)
 
-    changes = model.diff(spec, current)
+    if observed["unsupported"] and not ignore:
+        print("\n".join(unreadable_lines(observed)))
+        return EXIT_UNREADABLE
+
+    warning = ""
+    if observed["unsupported"]:
+        warning = (
+            f"⚠ 已忽略 {len(observed['unsupported'])} 条无法表达的规则，"
+            "下面的 diff 可能不完整\n"
+        )
+
+    changes = model.diff(spec, observed)
     level, findings = judge(changes)
-    print(render(spec, current, (spec_path, current_path), changes, level, findings))
+    print(warning + render(spec, observed, (spec_path, current_path), changes, level, findings))
     return EXIT_CODE[level]
 
 
