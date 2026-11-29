@@ -44,7 +44,6 @@ python3 -m venv .venv && .venv/bin/pip install -e ".[aliyun,service,test]"
 | `Dockerfile` / `compose.yaml` | 镜像与服务编排 |
 | `audit-targets.txt` | 定时巡检的目标清单（只有名字，不含规则） |
 | `scripts/audit-daily.sh` | 每天跑一次只读巡检，报告写本地 `.audit/` |
-| `deploy/com.infra-live.audit.plist` | macOS launchd 定时任务模板 |
 
 ## 目录即目标
 
@@ -136,11 +135,7 @@ export GITHUB_TOKEN=... GITHUB_REPO=Tania-X/infra-live GITHUB_BASE=main
 bash scripts/audit-daily.sh        # 手动跑一次；报告写进 .audit/
 ```
 
-装成每天 09:00 自动跑：
-
-1. 把 `deploy/com.infra-live.audit.plist` 里的 `/ABSOLUTE/PATH/TO/infra-live` 换成仓库真实路径
-2. `cp deploy/com.infra-live.audit.plist ~/Library/LaunchAgents/`
-3. `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.infra-live.audit.plist`
+它只是"跑一次"的逻辑，**仓库里不含任何定时器**。要每天跑，用你自己的 cron / launchd / CI 去调这个脚本——什么时候跑、结果发到哪，是运维决策，不该由代码替你做。
 
 有风险时弹一条 macOS 通知；报告只落在本地 `.audit/`，不进 Git。
 
