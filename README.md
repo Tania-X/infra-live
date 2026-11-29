@@ -187,3 +187,7 @@ plan 看到 `unsupported` 非空，**直接退出码 3，不给结论**：
 - 模型只填字段，不写 YAML、不判风险、不执行
 - 不拆模块、不建目录树
 - 没有"不同比对策略"这种东西，`diff` 只有一个参数 `order_matters`
+
+## License
+
+MIT © max
