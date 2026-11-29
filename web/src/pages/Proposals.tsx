@@ -141,7 +141,11 @@ export function ProposalsPage() {
 
           {detail.changes.length > 0 && (
             <>
-              <h4>云端和 Git 还差什么（不属于这个提案）</h4>
+              <h4>
+                {detail.noop
+                  ? "云端还差什么（这份提案不改文件，所以不会影响它们）"
+                  : "云端还差什么（merge 后 apply 会一起拉齐）"}
+              </h4>
               <ChangeList changes={detail.changes} />
             </>
           )}

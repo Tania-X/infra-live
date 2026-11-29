@@ -157,7 +157,7 @@ export function ProposalCard({ proposal }: { proposal: Proposal }) {
         </p>
       )}
 
-      <h4>云端和 Git 还差什么</h4>
+      <h4>云端还差什么（merge 后 apply 会一起拉齐）</h4>
       <ChangeList changes={proposal.changes} />
 
       {!proposal.noop && proposal.diff && (
