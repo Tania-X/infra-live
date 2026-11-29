@@ -30,7 +30,8 @@ python3 -m venv .venv && .venv/bin/pip install pyyaml
 | `current.json` | 云端现状。用一份快照假装，还不真连云 |
 | `model.py` | 规范形 + 比对：`parse` / `dump` / `diff` |
 | `plan.py` | 判风险 + 打印 |
-| `propose.py` | 一句话 → 意图 JSON → 规则变更 |
+| `propose.py` | 一句话 → 意图 JSON → 规则变更（`--pr` 直接开 PR） |
+| `github_pr.py` | 建分支 / 写文件 / 开 PR，只碰这一个文件 |
 | `fmt.py` | 把 YAML 写成规范形 |
 | `tests.py` | 7 条行为测试，不依赖 pytest |
 
@@ -79,6 +80,10 @@ export DEEPSEEK_API_KEY=...                                  # 只放环境变�
 .venv/bin/python propose.py "把 443 只允许 203.0.113.0/24 访问"
 .venv/bin/python propose.py --intent intent.example.json      # 不调模型，调试用
 .venv/bin/python propose.py "..." --write                     # 写回 YAML（不提交）
+
+# 直接开 PR（需要 GITHUB_TOKEN；只改 envs 下这一个文件，不开 merge）
+export GITHUB_TOKEN=... GITHUB_REPO=Tania-X/infra-live GITHUB_BASE=v0
+.venv/bin/python propose.py "把 HTTP 80 也收窄到公司网段" --pr
 ```
 
 分工是这里唯一重要的事：

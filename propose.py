@@ -21,10 +21,12 @@ import json
 import os
 import sys
 import urllib.request
+from datetime import datetime
 from pathlib import Path
 
 import yaml
 
+import github_pr
 import model
 import plan
 
@@ -200,6 +202,34 @@ def main(argv: list[str]) -> int:
     print("=== 规则文件会变成 ===")
     print(text)
     print(plan.render(updated, current, (spec_path, current_path), changes, level, findings))
+
+    if "--pr" in argv:
+        token = os.environ.get("GITHUB_TOKEN")
+        if not token:
+            raise SystemExit("缺少 GITHUB_TOKEN（只放环境变量，不要写进文件）")
+        repo = os.environ.get("GITHUB_REPO", "Tania-X/infra-live")
+        base = os.environ.get("GITHUB_BASE", "v0")
+        utterance = args[0] if "--intent" not in argv else "离线回放的意图"
+        branch = f"proposal/{datetime.now():%Y%m%d-%H%M%S}"
+        body = (
+            f"由 `propose.py` 生成，只改了 `{spec_path}`，没有执行任何云操作。\n\n"
+            f"**原话**：{utterance}\n\n"
+            "**意图**（模型输出，已过 schema 校验）：\n"
+            f"```json\n{json.dumps(intent, ensure_ascii=False, indent=2)}\n```\n\n"
+            f"**本地预判**：{level}（退出码 {plan.EXIT_CODE[level]}）\n\n"
+            "CI 会在这个 PR 里贴出确定性 diff 和风险判定。"
+        )
+        url = github_pr.open_pull_request(
+            repo=repo,
+            base=base,
+            path=spec_path,
+            content=text,
+            branch=branch,
+            title=f"提案：{utterance}"[:72],
+            body=body,
+            token=token,
+        )
+        print(f"\n已开 PR：{url}")
 
     if write:
         Path(spec_path).write_text(text, encoding="utf-8")
