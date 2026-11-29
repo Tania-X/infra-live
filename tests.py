@@ -12,13 +12,7 @@ import io
 import tempfile
 from pathlib import Path
 
-import apply
-import audit
-import intent
-import model
-import plan
-import propose
-import reader
+from infra_live import apply, audit, intent, model, plan, propose, reader
 
 
 def ruleset(*rules):

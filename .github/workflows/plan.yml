@@ -6,15 +6,9 @@ on:
     paths: &paths
       - "envs/**"
       - "current.json"
-      - "model.py"
-      - "plan.py"
-      - "fmt.py"
-      - "intent.py"
-      - "propose.py"
-      - "apply.py"
-      - "reader.py"
-      - "requirements.txt"
+      - "infra_live/**"
       - "tests.py"
+      - "pyproject.toml"
       - ".github/workflows/plan.yml"
   # main 上也要跑：合并之后代码变了，也得有人证明它还是绿的
   push:
@@ -37,11 +31,11 @@ jobs:
           python-version: "3.12"
 
       - name: 安装依赖
-        run: pip install -r requirements.txt
+        run: pip install -e .
 
       # 先卡格式：仓库里的 YAML 必须是规范形，否则提交前没跑 fmt
       - name: 规范形检查
-        run: python fmt.py --check
+        run: infra-live fmt --check
 
       - name: 行为测试
         run: python tests.py
@@ -68,7 +62,7 @@ jobs:
               echo ""
               echo '```'
             } >> "$report"
-            python plan.py "$file" current.json >> "$report" 2>&1
+            infra-live plan "$file" current.json >> "$report" 2>&1
             code=$?
             {
               echo '```'

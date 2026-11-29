@@ -1,4 +1,4 @@
-# infra-live · v0
+# infra-live
 
 **一句话：改 YAML → 跑一条命令 → 看到「云端还差什么」和「这事危险吗」。**
 
@@ -7,15 +7,15 @@
 ## 跑起来
 
 ```bash
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+python3 -m venv .venv && .venv/bin/pip install -e ".[aliyun]"
 
-.venv/bin/python fmt.py                           # 把 envs/*.yaml 写成规范形
-.venv/bin/python fmt.py --check                   # 只检查（CI 用，不规范就返回 1）
+.venv/bin/infra-live fmt                           # 把 envs/*.yaml 写成规范形
+.venv/bin/infra-live fmt --check                   # 只检查（CI 用，不规范就返回 1）
 
-.venv/bin/python plan.py                          # 正常场景，退出码 0
-.venv/bin/python plan.py demos/web-sg-redis.yaml   # 反面场景，退出码 2
+.venv/bin/infra-live plan                          # 正常场景，退出码 0
+.venv/bin/infra-live plan demos/web-sg-redis.yaml   # 反面场景，退出码 2
 
-.venv/bin/python tests.py                         # 7 条行为测试
+.venv/bin/python tests.py                         # 25 条行为测试
 ```
 
 打开 PR 时，GitHub Actions 会自动跑上面这三件事，把结果贴成评论，
@@ -23,21 +23,23 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 
 ## 文件
 
-| 文件 | 是什么 |
+| 位置 | 是什么 |
 |---|---|
 | `envs/<provider>/<region>/<name>.yaml` | 期望状态。路径就是目标 |
 | `demos/*.yaml` | 反面样例，**CI 不检查**——故意写坏的样本不该让每次 PR 都变红 |
-| `current.json` | 云端现状。用一份快照假装，还不真连云 |
-| `reader.py` | 读取现状；读不懂的规则单独报告，不猜 |
-| `model.py` | 规范形 + 比对：`parse` / `dump` / `diff` |
-| `plan.py` | 判风险 + 打印 |
-| `apply.py` | 把差异落到「云」上，读回校验（现在云是 JSON 文件） |
-| `audit.py` | 巡检**现状**，只出结论、不改任何东西 |
-| `intent.py` | 意图的 JSON Schema 与校验（Pydantic），形状之外一律拒绝 |
-| `propose.py` | 一句话 → 意图 JSON → 规则变更（`--pr` 直接开 PR） |
-| `github_pr.py` | 建分支 / 写文件 / 开 PR，只碰这一个文件 |
-| `fmt.py` | 把 YAML 写成规范形 |
-| `tests.py` | 7 条行为测试，不依赖 pytest |
+| `current.json` | 云端现状。用一份快照假装本地的「云」 |
+| `infra_live/model.py` | 规范形 + 比对：`parse` / `dump` / `diff` |
+| `infra_live/reader.py` | 读取现状；读不全就报告，不猜 |
+| `infra_live/plan.py` | 判风险 + 打印 |
+| `infra_live/audit.py` | 巡检**现状**，只出结论、不改任何东西 |
+| `infra_live/apply.py` | 把差异落到「云」上，读回校验 |
+| `infra_live/intent.py` | 意图的 JSON Schema 与校验（Pydantic） |
+| `infra_live/propose.py` | 一句话 → 意图 JSON → 规则变更（`--pr` 直接开 PR） |
+| `infra_live/github_pr.py` | 建分支 / 写文件 / 开 PR |
+| `infra_live/fmt.py` | 把 YAML 写成规范形 |
+| `infra_live/cli.py` | 命令行入口：`infra-live <plan|audit|apply|propose|fmt>` |
+| `tests.py` | 25 条行为测试，不依赖 pytest |
+| `pyproject.toml` | 包元数据、依赖、命令行入口 |
 
 ## 目录即目标
 
@@ -96,13 +98,13 @@ envs/
 
 ```bash
 export DEEPSEEK_API_KEY=...                                  # 只放环境变量
-.venv/bin/python propose.py "把 443 只允许 203.0.113.0/24 访问"
-.venv/bin/python propose.py --intent intent.example.json      # 不调模型，调试用
-.venv/bin/python propose.py "..." --write                     # 写回 YAML（不提交）
+.venv/bin/infra-live propose "把 443 只允许 203.0.113.0/24 访问"
+.venv/bin/infra-live propose --intent intent.example.json      # 不调模型，调试用
+.venv/bin/infra-live propose "..." --write                     # 写回 YAML（不提交）
 
 # 直接开 PR（需要 GITHUB_TOKEN；只改 envs 下这一个文件，不开 merge）
-export GITHUB_TOKEN=... GITHUB_REPO=Tania-X/infra-live GITHUB_BASE=v0
-.venv/bin/python propose.py "把 HTTP 80 也收窄到公司网段" --pr
+export GITHUB_TOKEN=... GITHUB_REPO=Tania-X/infra-live GITHUB_BASE=main
+.venv/bin/infra-live propose "把 HTTP 80 也收窄到公司网段" --pr
 ```
 
 分工是这里唯一重要的事：
@@ -128,8 +130,8 @@ export GITHUB_TOKEN=... GITHUB_REPO=Tania-X/infra-live GITHUB_BASE=v0
 `plan` 判"这次改了什么"，`audit` 判"现在是什么样"。同一套风险规则，措辞不同。
 
 ```bash
-.venv/bin/python audit.py --current current.json
-.venv/bin/python audit.py --live envs/aliyun/cn-hangzhou/web-sg.yaml
+.venv/bin/infra-live audit --current current.json
+.venv/bin/infra-live audit --live envs/aliyun/cn-hangzhou/web-sg.yaml
 ```
 
 真实安全组的一次巡检：
@@ -154,13 +156,13 @@ export GITHUB_TOKEN=... GITHUB_REPO=Tania-X/infra-live GITHUB_BASE=v0
 
 ```bash
 cp current.json demos/cloud.json       # 「云」现在是一个 JSON 文件
-.venv/bin/python apply.py --spec envs/aliyun/cn-hangzhou/web-sg.yaml --cloud demos/cloud.json
+.venv/bin/infra-live apply --spec envs/aliyun/cn-hangzhou/web-sg.yaml --cloud demos/cloud.json
 # ✓ 已执行 2 条变更，读回校验：无差异
 
-.venv/bin/python apply.py --spec envs/aliyun/cn-hangzhou/web-sg.yaml --cloud demos/cloud.json
+.venv/bin/infra-live apply --spec envs/aliyun/cn-hangzhou/web-sg.yaml --cloud demos/cloud.json
 # 已收敛：没有差异（幂等）
 
-.venv/bin/python apply.py ... --fail-after 1
+.venv/bin/infra-live apply ... --fail-after 1
 # ✗ 第 2 条变更失败；已执行 1/2 条，状态已落盘；重跑会接着收敛
 ```
 
@@ -187,7 +189,7 @@ cp current.json demos/cloud.json       # 「云」现在是一个 JSON 文件
 plan 看到 `unsupported` 非空，**直接退出码 3，不给结论**：
 
 ```bash
-.venv/bin/python plan.py envs/aliyun/cn-hangzhou/web-sg.yaml demos/web-sg-unsupported.json
+.venv/bin/infra-live plan envs/aliyun/cn-hangzhou/web-sg.yaml demos/web-sg-unsupported.json
 # ⛔ 读取不完整：有 1 条规则无法表达
 #   · direction=ingress protocol=tcp ports=5432/5432 source_group_id=sg-bp1appservers
 # 退出码 3

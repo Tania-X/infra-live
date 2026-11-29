@@ -26,10 +26,10 @@ from pathlib import Path
 
 import yaml
 
-import github_pr
-import intent
-import model
-import plan
+from . import github_pr
+from . import intent
+from . import model
+from . import plan
 
 DEFAULT_SPEC = "envs/aliyun/cn-hangzhou/web-sg.yaml"
 DEFAULT_CURRENT = "current.json"
@@ -185,7 +185,7 @@ def main(argv: list[str]) -> int:
         if not token:
             raise SystemExit("缺少 GITHUB_TOKEN（只放环境变量，不要写进文件）")
         repo = os.environ.get("GITHUB_REPO", "Tania-X/infra-live")
-        base = os.environ.get("GITHUB_BASE", "v0")
+        base = os.environ.get("GITHUB_BASE", "main")
         utterance = args[0] if "--intent" not in argv else "离线回放的意图"
         branch = f"proposal/{datetime.now():%Y%m%d-%H%M%S}"
         body = (

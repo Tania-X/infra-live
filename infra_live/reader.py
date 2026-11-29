@@ -32,7 +32,7 @@ import json
 import os
 from pathlib import Path
 
-import model
+from . import model
 
 
 def read_fixture(path: str | Path) -> dict:

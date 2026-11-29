@@ -17,7 +17,7 @@ from typing import Annotated, Literal, Union
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
-import model
+from . import model
 
 Direction = Literal["ingress", "egress"]
 Protocol = Literal["tcp", "udp", "icmp", "icmpv6", "gre", "all"]

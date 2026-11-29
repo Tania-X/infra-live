@@ -15,7 +15,7 @@ from pathlib import Path
 
 import yaml
 
-import model
+from . import model
 
 
 def main(argv: list[str]) -> int:

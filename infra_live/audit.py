@@ -18,8 +18,8 @@ from __future__ import annotations
 import argparse
 import sys
 
-import plan
-import reader
+from . import plan
+from . import reader
 
 LEVEL_NAME = {"低": "低", "中": "中", "高": "高", "禁止合并": "严重"}
 

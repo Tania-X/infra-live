@@ -23,8 +23,8 @@ from pathlib import Path
 
 import yaml
 
-import model
-import reader
+from . import model
+from . import reader
 
 # 对全网开放就拉响警报的端口（管理面 + 数据面）
 DANGER_PORTS = {22, 3389, 3306, 5432, 6379, 9200, 11211, 27017}

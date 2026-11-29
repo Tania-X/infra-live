@@ -27,9 +27,9 @@ from pathlib import Path
 
 import yaml
 
-import model
-import plan
-import reader
+from . import model
+from . import plan
+from . import reader
 
 EXIT_APPLY_FAILED = 4
 EXIT_NOT_CONVERGED = 5
