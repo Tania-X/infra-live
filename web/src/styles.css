@@ -115,9 +115,9 @@ li { padding: 4px 0; display: flex; gap: 10px; align-items: baseline; }
 .changes li:last-child { border-bottom: none; }
 
 .op {
-  display: inline-flex;
-  justify-content: center;
-  width: 20px;
+  display: inline-block;
+  min-width: 2.6em;
+  white-space: nowrap;
   font-weight: 700;
   flex: none;
 }

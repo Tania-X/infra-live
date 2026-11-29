@@ -19,13 +19,8 @@ const SYMBOL: Record<Change["kind"], string> = {
   reorder: "↕",
 };
 
-function ruleLine(rule: Rule) {
-  return (
-    <>
-      <code>{rule.ports}</code> ← <code>{rule.peer}</code>
-      <span className="muted"> · {rule.action}</span>
-    </>
-  );
+function peerLabel(rule: Rule) {
+  return rule.direction === "egress" ? "目的" : "来源";
 }
 
 export function ChangeList({ changes }: { changes: Change[] }) {
@@ -33,27 +28,52 @@ export function ChangeList({ changes }: { changes: Change[] }) {
 
   return (
     <ul className="changes">
-      {changes.map((change, index) => (
-        <li key={index}>
-          <span className={`op ${change.kind}`}>{SYMBOL[change.kind]}</span>
-          {change.kind === "reorder" ? (
-            <span>顺序变化了</span>
-          ) : change.kind === "modify" ? (
-            <span>
-              <code>{change.after.ports}</code> ← <code>{change.before.peer}</code> →{" "}
-              <code>{change.after.peer}</code>
-              {change.before.action !== change.after.action && (
-                <span className="muted">
-                  {" "}
-                  · {change.before.action} → {change.after.action}
-                </span>
-              )}
-            </span>
-          ) : (
-            <span>{ruleLine(change.rule)}</span>
-          )}
-        </li>
-      ))}
+      {changes.map((change, index) => {
+        if (change.kind === "reorder") {
+          return (
+            <li key={index}>
+              <span className="op reorder">顺序</span>
+              规则的先后顺序变了
+            </li>
+          );
+        }
+
+        if (change.kind === "add") {
+          const rule = change.rule;
+          return (
+            <li key={index}>
+              <span className="op add">新增</span>
+              {rule.protocol} <code>{rule.ports}</code>：{peerLabel(rule)}{" "}
+              <code>{rule.peer}</code>，动作 {rule.action}
+            </li>
+          );
+        }
+
+        if (change.kind === "remove") {
+          const rule = change.rule;
+          return (
+            <li key={index}>
+              <span className="op remove">删除</span>
+              {rule.protocol} <code>{rule.ports}</code>：{peerLabel(rule)}{" "}
+              <code>{rule.peer}</code>，动作 {rule.action}
+            </li>
+          );
+        }
+
+        const parts: string[] = [];
+        if (change.before.peer !== change.after.peer) {
+          parts.push(`对端从 ${change.before.peer} 改为 ${change.after.peer}`);
+        }
+        if (change.before.action !== change.after.action) {
+          parts.push(`动作从 ${change.before.action} 改为 ${change.after.action}`);
+        }
+        return (
+          <li key={index}>
+            <span className="op modify">修改</span>
+            {change.after.protocol} <code>{change.after.ports}</code>：{parts.join("；")}
+          </li>
+        );
+      })}
     </ul>
   );
 }

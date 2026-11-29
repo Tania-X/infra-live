@@ -45,25 +45,22 @@ def port_span(rule: dict) -> tuple[int, int]:
 
 
 def describe(rule: dict) -> str:
+    side = "目的" if rule["direction"] == "egress" else "来源"
     return (
-        f'{rule["direction"]:7} {rule["protocol"]:4} '
-        f'{rule["ports"]:>9} ← {rule["peer"]:>18}  {rule["action"]}'
+        f'{rule["direction"]:7} {rule["protocol"]:4} {rule["ports"]:>9}  '
+        f'{side} {rule["peer"]:>18}  动作 {rule["action"]}'
     )
 
 
 def describe_modify(before: dict, after: dict) -> str:
-    """一行写清"从什么改成什么"：哪个变了写哪个。"""
-    line = (
-        f'{after["direction"]:7} {after["protocol"]:4} {after["ports"]:>9} ← '
-        f'{before["peer"]}'
-    )
+    """写清"什么从什么改成什么"，不用箭头。"""
+    parts = []
     if before["peer"] != after["peer"]:
-        line += f' → {after["peer"]}'
+        parts.append(f'对端从 {before["peer"]} 改为 {after["peer"]}')
     if before["action"] != after["action"]:
-        line += f'  {before["action"]} → {after["action"]}'
-    else:
-        line += f'  {after["action"]}'
-    return line
+        parts.append(f'动作从 {before["action"]} 改为 {after["action"]}')
+    head = f'{after["direction"]:7} {after["protocol"]:4} {after["ports"]:>9}  '
+    return head + "；".join(parts or [f'动作 {after["action"]}'])
 
 
 def peer_relation(before: str, after: str) -> str:
@@ -102,11 +99,11 @@ def judge_modify(before: dict, after: dict) -> tuple[str, str]:
 
     relation = peer_relation(before["peer"], after["peer"])
     if relation == "narrower":
-        parts.append(("低", f'对端收窄：{before["peer"]} → {after["peer"]}'))
+        parts.append(("低", f'对端收窄：原来 {before["peer"]}，现在 {after["peer"]}'))
     elif relation == "wider":
-        parts.append(("高", f'对端扩大：{before["peer"]} → {after["peer"]}'))
+        parts.append(("高", f'对端扩大：原来 {before["peer"]}，现在 {after["peer"]}'))
     elif relation == "other":
-        parts.append(("中", f'对端更换：{before["peer"]} → {after["peer"]}'))
+        parts.append(("中", f'对端更换：原来 {before["peer"]}，现在 {after["peer"]}'))
 
     if not parts:
         return "中", f'{after["ports"]} 规则属性变化'
@@ -129,7 +126,7 @@ def judge_rule(rule: dict, *, existing: bool = False) -> tuple[str, str]:
     prefix = "现状" if existing else "新增"
 
     if rule["action"] == "drop":
-        return "低", f'{prefix}拒绝规则 {rule["ports"]} ← {rule["peer"]}'
+        return "低", f'{prefix}拒绝规则 {rule["ports"]}，对端 {rule["peer"]}'
 
     public = rule["peer"] in WORLD
 
@@ -145,7 +142,7 @@ def judge_rule(rule: dict, *, existing: bool = False) -> tuple[str, str]:
         return "禁止合并", f'{rule["ports"]} 对全网（{rule["peer"]}）开放，且是管理端口'
     if public:
         return "高", f'{rule["ports"]} 对全网（{rule["peer"]}）开放'
-    return "中", f'{prefix}放行 {rule["ports"]} ← {rule["peer"]}'
+    return "中", f'{prefix}放行 {rule["ports"]}，对端 {rule["peer"]}'
 
 
 def judge(changes: list[dict]) -> tuple[str, list[str]]:
@@ -164,7 +161,7 @@ def judge(changes: list[dict]) -> tuple[str, list[str]]:
 
         if kind == "remove":
             rule = change["rule"]
-            bump("中", f'删除 {rule["ports"]} ← {rule["peer"]}，可能中断访问')
+            bump("中", f'删除 {rule["ports"]}（对端 {rule["peer"]}），可能中断访问')
             continue
 
         if kind == "reorder":
@@ -181,7 +178,7 @@ def judge(changes: list[dict]) -> tuple[str, list[str]]:
 
 
 def short(rule: dict) -> str:
-    return f'{rule["ports"]} ← {rule["peer"]}'
+    return f'{rule["ports"]}，对端 {rule["peer"]}'
 
 
 def render(
