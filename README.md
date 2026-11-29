@@ -7,7 +7,7 @@
 ## 跑起来
 
 ```bash
-python3 -m venv .venv && .venv/bin/pip install -e ".[aliyun]"
+python3 -m venv .venv && .venv/bin/pip install -e ".[aliyun,service,test]"
 
 .venv/bin/infra-live fmt                           # 把 envs/*.yaml 写成规范形
 .venv/bin/infra-live fmt --check                   # 只检查（CI 用，不规范就返回 1）
@@ -37,7 +37,8 @@ python3 -m venv .venv && .venv/bin/pip install -e ".[aliyun]"
 | `infra_live/propose.py` | 一句话 → 意图 JSON → 规则变更（`--pr` 直接开 PR） |
 | `infra_live/github_pr.py` | 建分支 / 写文件 / 开 PR |
 | `infra_live/fmt.py` | 把 YAML 写成规范形 |
-| `infra_live/cli.py` | 命令行入口：`infra-live <plan|audit|apply|propose|fmt>` |
+| `infra_live/service.py` | HTTP 服务：只查询和提案，**没有 apply** |
+| `infra_live/cli.py` | 命令行入口：`infra-live <plan|audit|apply|propose|fmt|serve>` |
 | `tests.py` | 25 条行为测试，不依赖 pytest |
 | `pyproject.toml` | 包元数据、依赖、命令行入口 |
 
@@ -124,6 +125,24 @@ export GITHUB_TOKEN=... GITHUB_REPO=Tania-X/infra-live GITHUB_BASE=main
 | 规则模型 | 语义：端口区间、CIDR 掩码、协议与端口是否匹配 | `model.py` |
 
 `propose.py --schema` 会打印 JSON Schema。换成支持结构化输出的模型时，直接把它作为 `response_format` 传过去，模型在解码层就被约束住了。
+
+## HTTP 服务
+
+```bash
+.venv/bin/infra-live serve            # 或 .venv/bin/infra-live serve --port 8123
+.venv/bin/uvicorn infra_live.service:app --reload
+```
+
+| 接口 | 作用 |
+|---|---|
+| `GET /health` | 活着没 |
+| `GET /targets` | 有哪些目标（从 `envs/` 目录树里扫出来） |
+| `GET /targets/{p}/{r}/{n}?live=false` | 这个目标差多少 + 现在安不安全 |
+| `POST /proposals` | 一句话 → 意图 → 新 YAML（可带 `open_pr`） |
+
+**这个服务里没有 `apply`，而且不应该有。** 执行权在 CI：merge 之后才跑，且只有那条路径持有写凭证。如果服务也能执行，"审批"就从 merge 变成了点按钮，GitOps 就失效了。
+
+服务现在没有认证、没有限流，只能跑在本机或内网。要对外，先补这两样。
 
 ## 巡检：现在安不安全
 

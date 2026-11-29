@@ -144,6 +144,52 @@ def apply_intent(ruleset: dict, plan_intent: dict) -> dict:
     return {"name": ruleset["name"], "rules": result}
 
 
+def build(text: str, ruleset: dict) -> tuple[dict, dict]:
+    """调模型 → 校验形状 → 套用到规则集。返回 (意图, 新的规则集)。
+
+    CLI 和服务层共用这一段；两边都不做执行，只产出"文件该长什么样"。
+    """
+    raw = call_model(text, ruleset)
+    parsed = intent.parse(raw)
+    return parsed, apply_intent(ruleset, parsed)
+
+
+def create_pull_request(
+    *,
+    spec_path: str,
+    content: str,
+    utterance: str,
+    parsed_intent: dict,
+    level: str,
+) -> str:
+    """把新文件推成一个 PR。token 只从环境变量读。"""
+    token = os.environ.get("GITHUB_TOKEN")
+    if not token:
+        raise RuntimeError("缺少 GITHUB_TOKEN（只放环境变量，不要写进文件）")
+
+    repo = os.environ.get("GITHUB_REPO", "Tania-X/infra-live")
+    base = os.environ.get("GITHUB_BASE", "main")
+    branch = f"proposal/{datetime.now():%Y%m%d-%H%M%S}"
+    body = (
+        f"由 `infra-live propose` 生成，只改了 `{spec_path}`，没有执行任何云操作。\n\n"
+        f"**原话**：{utterance}\n\n"
+        "**意图**（模型输出，已过 schema 校验）：\n"
+        f"```json\n{json.dumps(parsed_intent, ensure_ascii=False, indent=2)}\n```\n\n"
+        f"**本地预判**：{level}（退出码 {plan.EXIT_CODE[level]}）\n\n"
+        "CI 会在这个 PR 里贴出确定性 diff 和风险判定。"
+    )
+    return github_pr.open_pull_request(
+        repo=repo,
+        base=base,
+        path=spec_path,
+        content=content,
+        branch=branch,
+        title=f"提案：{utterance}"[:72],
+        body=body,
+        token=token,
+    )
+
+
 def main(argv: list[str]) -> int:
     if "--schema" in argv:
         print(json.dumps(intent.schema(), ensure_ascii=False, indent=2))
@@ -160,15 +206,16 @@ def main(argv: list[str]) -> int:
     # --intent 走离线路径：不调模型，直接套用一份 JSON
     if "--intent" in argv:
         raw = json.loads(Path(args[0]).read_text(encoding="utf-8"))
+        parsed_intent = intent.parse(raw)
+        updated = apply_intent(ruleset, parsed_intent)
         source = f"文件 {args[0]}"
+        utterance = "离线回放的意图"
     else:
         if not args:
-            raise SystemExit('用法：python propose.py "把 443 只允许 203.0.113.0/24 访问"')
-        raw = call_model(args[0], ruleset)
+            raise SystemExit('用法：infra-live propose "把 443 只允许 203.0.113.0/24 访问"')
+        parsed_intent, updated = build(args[0], ruleset)
         source = f"模型（原话：{args[0]}）"
-
-    parsed_intent = intent.parse(raw)
-    updated = apply_intent(ruleset, parsed_intent)
+        utterance = args[0]
 
     text = model.dump(updated)
     changes = model.diff(updated, current)
@@ -181,30 +228,12 @@ def main(argv: list[str]) -> int:
     print(plan.render(updated, current, (spec_path, current_path), changes, level, findings))
 
     if "--pr" in argv:
-        token = os.environ.get("GITHUB_TOKEN")
-        if not token:
-            raise SystemExit("缺少 GITHUB_TOKEN（只放环境变量，不要写进文件）")
-        repo = os.environ.get("GITHUB_REPO", "Tania-X/infra-live")
-        base = os.environ.get("GITHUB_BASE", "main")
-        utterance = args[0] if "--intent" not in argv else "离线回放的意图"
-        branch = f"proposal/{datetime.now():%Y%m%d-%H%M%S}"
-        body = (
-            f"由 `propose.py` 生成，只改了 `{spec_path}`，没有执行任何云操作。\n\n"
-            f"**原话**：{utterance}\n\n"
-            "**意图**（模型输出，已过 schema 校验）：\n"
-            f"```json\n{json.dumps(parsed_intent, ensure_ascii=False, indent=2)}\n```\n\n"
-            f"**本地预判**：{level}（退出码 {plan.EXIT_CODE[level]}）\n\n"
-            "CI 会在这个 PR 里贴出确定性 diff 和风险判定。"
-        )
-        url = github_pr.open_pull_request(
-            repo=repo,
-            base=base,
-            path=spec_path,
+        url = create_pull_request(
+            spec_path=spec_path,
             content=text,
-            branch=branch,
-            title=f"提案：{utterance}"[:72],
-            body=body,
-            token=token,
+            utterance=utterance,
+            parsed_intent=parsed_intent,
+            level=level,
         )
         print(f"\n已开 PR：{url}")
 

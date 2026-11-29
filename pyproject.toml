@@ -35,6 +35,12 @@ Repository = "https://github.com/Tania-X/infra-live"
 # pip install -e ".[aliyun]" —— 只有真连阿里云才需要
 aliyun = ["alibabacloud_ecs20140526>=3.0"]
 
+# pip install -e ".[service]" —— 跑 HTTP 服务
+service = ["fastapi>=0.110", "uvicorn>=0.29"]
+
+# pip install -e ".[test]" —— 跑服务层的接口测试
+test = ["httpx>=0.27"]
+
 
 # ==============================================================
 # 命令行入口：装完之后，`infra-live` 这个命令从哪来

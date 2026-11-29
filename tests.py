@@ -7,12 +7,23 @@
 """
 
 import contextlib
+import importlib.util
 import inspect
 import io
 import tempfile
 from pathlib import Path
 
 from infra_live import apply, audit, intent, model, plan, propose, reader
+
+
+class Skip(Exception):
+    """依赖没装就跳过，而不是假装通过。"""
+
+
+def _need_service():
+    for module in ("fastapi", "httpx"):
+        if importlib.util.find_spec(module) is None:
+            raise Skip(f"未安装 {module}（pip install -e '.[service,test]'）")
 
 
 def ruleset(*rules):
@@ -379,17 +390,91 @@ def test_portless_protocol_not_judged_by_managed_ports():
     assert "icmp" in reason
 
 
+# 25. 服务：健康检查
+def test_service_health():
+    _need_service()
+    from fastapi.testclient import TestClient
+    from infra_live.service import app
+
+    assert TestClient(app).get("/health").json() == {"status": "ok"}
+
+
+# 26. 服务：从目录树里发现目标
+def test_service_lists_targets():
+    _need_service()
+    from fastapi.testclient import TestClient
+    from infra_live.service import app
+
+    targets = TestClient(app).get("/targets").json()
+    assert any(t["name"] == "web-sg" and t["provider"] == "aliyun" for t in targets)
+
+
+# 27. 服务：详情同时给出 diff、风险和巡检结论
+def test_service_target_detail():
+    _need_service()
+    from fastapi.testclient import TestClient
+    from infra_live.service import app
+
+    body = TestClient(app).get("/targets/aliyun/cn-hangzhou/web-sg").json()
+    assert body["source"] == "snapshot"
+    assert body["risk"]["level"] == "低"
+    assert any(item["level"] == "禁止合并" for item in body["audit"])
+
+
+# 28. 服务：不存在的目标返回 404
+def test_service_unknown_target():
+    _need_service()
+    from fastapi.testclient import TestClient
+    from infra_live.service import app
+
+    assert TestClient(app).get("/targets/aliyun/cn-hangzhou/nope").status_code == 404
+
+
+# 29. 服务：提案不调真模型（替换 build），只产出 YAML 和风险
+def test_service_proposal_without_model(tmp_path):
+    _need_service()
+    from fastapi.testclient import TestClient
+    from infra_live import service
+
+    original = propose.build
+
+    def fake_build(text, ruleset):
+        parsed = intent.parse(
+            {"op": "set", "rule": {"ports": "443/443", "peer": "203.0.113.0/24"}}
+        )
+        return parsed, propose.apply_intent(ruleset, parsed)
+
+    propose.build = fake_build
+    try:
+        response = TestClient(service.app).post(
+            "/proposals",
+            json={"target": "aliyun/cn-hangzhou/web-sg", "text": "把 443 收窄"},
+        )
+    finally:
+        propose.build = original
+
+    assert response.status_code == 200
+    body = response.json()
+    assert "443/443" in body["yaml"]
+    assert body["risk"]["level"] in {"低", "中", "高", "禁止合并"}
+    assert "pr" not in body
+
+
 def main():
     tests = [value for name, value in sorted(globals().items())
              if name.startswith("test_")]
     for test in tests:
-        if inspect.signature(test).parameters:      # 需要临时目录的测试
-            with tempfile.TemporaryDirectory() as tmp:
-                test(Path(tmp))
-        else:
-            test()
+        try:
+            if inspect.signature(test).parameters:      # 需要临时目录的测试
+                with tempfile.TemporaryDirectory() as tmp:
+                    test(Path(tmp))
+            else:
+                test()
+        except Skip as exc:
+            print(f"- {test.__name__} 跳过：{exc}")
+            continue
         print(f"✓ {test.__name__}")
-    print(f"\n{len(tests)} 条通过")
+    print(f"\n{len(tests)} 个测试函数跑完")
 
 
 if __name__ == "__main__":

@@ -31,7 +31,7 @@ jobs:
           python-version: "3.12"
 
       - name: 安装依赖
-        run: pip install -e .
+        run: pip install -e ".[service,test]"
 
       # 先卡格式：仓库里的 YAML 必须是规范形，否则提交前没跑 fmt
       - name: 规范形检查

@@ -7,6 +7,7 @@
     propose  一句话 → 意图 → 规则变更    （写 Git，不碰云）
     apply    把差异落到云上              （需要写权限）
     fmt      把 YAML 写成规范形          （只改文件）
+    serve    起 HTTP 服务（只查询和提案，不执行）
 """
 
 from __future__ import annotations
@@ -15,12 +16,33 @@ import sys
 
 from . import apply, audit, fmt, plan, propose
 
+def serve(argv: list[str]) -> int:
+    """起 HTTP 服务。uvicorn 是可选依赖，没装就给一句人话。"""
+    try:
+        import uvicorn
+    except ImportError:
+        print("未安装 service 依赖：pip install -e '.[service]'")
+        return 2
+
+    port = 8000
+    if "--port" in argv:
+        port = int(argv[argv.index("--port") + 1])
+    host = "127.0.0.1"
+    if "--host" in argv:
+        host = argv[argv.index("--host") + 1]
+
+    print(f"infra-live 服务：http://{host}:{port}（只查询和提案，不执行）")
+    uvicorn.run("infra_live.service:app", host=host, port=port)
+    return 0
+
+
 COMMANDS = {
     "plan": plan.main,
     "audit": audit.main,
     "apply": apply.main,
     "propose": propose.main,
     "fmt": fmt.main,
+    "serve": serve,
 }
 
 USAGE = """用法：infra-live <命令> [参数]
@@ -30,6 +52,7 @@ USAGE = """用法：infra-live <命令> [参数]
   propose   一句话生成规则变更，可 --pr 直接开 PR
   apply     把差异落到云上（现在只支持假云端）
   fmt       把 envs/ 下的 YAML 写成规范形，--check 只检查
+  serve     起 HTTP 服务，默认 127.0.0.1:8000（只查询和提案，不执行）
 
 例：
   infra-live plan --help
