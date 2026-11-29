@@ -269,6 +269,29 @@ INFRA_LIVE_LOG_CONTENT=1 infra-live serve    # 内容和回复都会截断到 20
 
 以后接 OTLP（你已经有一台跑 Jaeger 的机器）只需要换 `obs.event` 的出口，调用点不用动。
 
+## 提案（ticket）
+
+![提案](docs/screenshot-proposals.png)
+
+**每次从界面发起变更 = 一张 ticket = 一个 Git PR。**
+
+```
+p-20261129-001
+```
+
+```
+draft ──开 PR──► pr_open ──merge──► merged ──apply──► applied
+   └────────────────────────────────────► closed（人关掉 PR）
+```
+
+三条约定：
+
+- id 是"日期 + 当日序号"，PR 分支直接用 `proposal/<id>`——从 Git 能反查到台账
+- 一张 ticket 只对应一个 PR，重复点会复用已有的，不会开出一堆同义 PR
+- merge / closed 由服务**同步 GitHub** 更新，不要求 CI 回调服务
+
+存在 `.audit/proposals.db`（SQLite）。`POST /proposals/sync` 或页面上的「同步 PR 状态」会刷新。
+
 ## 观测：本地 trace 库
 
 ![观测](docs/screenshot-observability.png)

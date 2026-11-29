@@ -147,6 +147,7 @@ export function ProposalCard({ proposal }: { proposal: Proposal }) {
     <div className="proposal">
       <div className="row">
         <strong>提案</strong>
+        {proposal.ticket_id && <span className="tag mono">{proposal.ticket_id}</span>}
         <Badge level={proposal.risk.level} />
         <span className="muted">未执行 · 要人来开 PR 并 merge</span>
       </div>

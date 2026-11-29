@@ -90,3 +90,11 @@ def open_pull_request(
         {"title": title, "head": branch, "base": base, "body": body},
     )
     return pr["html_url"]
+
+
+def get_pull_state(repo: str, number: int, token: str) -> dict:
+    """查一个 PR 的当前状态：open / merged / closed。"""
+    pr = _request("GET", f"/repos/{repo}/pulls/{number}", token)
+    if pr.get("merged"):
+        return {"state": "merged", "merged": True}
+    return {"state": pr.get("state", "open"), "merged": False}

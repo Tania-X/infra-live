@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import difflib
 import json
+import os
 import time
 from pathlib import Path
 
@@ -26,7 +27,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import chat, intent, llm, model, obs, plan, propose, reader, telemetry, tracing
+from . import chat, github_pr, intent, llm, model, obs, plan, propose, reader, telemetry, tickets, tracing
 from .api_models import (
     Governance,
     SpanOut,
@@ -41,6 +42,8 @@ from .api_models import (
     ProposalResponse,
     TargetDetail,
     TargetSummary,
+    TicketDetail,
+    TicketSummary,
 )
 
 app = FastAPI(
@@ -207,27 +210,29 @@ def create_proposal(request: ProposalRequest) -> dict:
     changes = model.diff(updated, observed)
     level, findings = plan.judge(changes)
 
+    yaml_text = model.dump(updated)
+    diff_text = _yaml_diff(model.dump(spec), yaml_text)
+    ticket = tickets.create(
+        target=request.target,
+        utterance=request.text,
+        intent=parsed,
+        yaml=yaml_text,
+        diff=diff_text,
+        changes=changes,
+        risk=level,
+    )
     result = {
         "target": request.target,
+        "ticket_id": ticket["id"],
         "intent": parsed,
-        "yaml": model.dump(updated),
-        "diff": _yaml_diff(model.dump(spec), model.dump(updated)),
+        "yaml": yaml_text,
+        "diff": diff_text,
         "changes": changes,
         "risk": {"level": level, "findings": findings},
     }
 
     if request.open_pr:
-        try:
-            result["pr"] = propose.create_pull_request(
-                spec_path=str(_spec_path(provider, region, name)),
-                content=result["yaml"],
-                utterance=request.text,
-                parsed_intent=parsed,
-                level=level,
-            )
-        except RuntimeError as exc:
-            raise HTTPException(503, str(exc)) from None
-
+        result["pr"] = _open_pr(ticket)
     return result
 
 
@@ -291,20 +296,26 @@ def chat_endpoint(request: ChatRequest) -> dict:
 
     # 只有显式要求时才开 PR：提案本身是草稿，PR 才是正式提交
     proposal = result.get("proposal")
-    if request.open_pr and proposal:
+    if proposal:
         last_user = next(
             (m.content for m in reversed(request.messages) if m.role == "user"), "来自对话的提案"
         )
-        try:
-            proposal["pr"] = propose.create_pull_request(
-                spec_path=str(_spec_path(provider, region, name)),
-                content=proposal["yaml"],
-                utterance=last_user,
-                parsed_intent=proposal["intent"],
-                level=proposal["risk"]["level"],
-            )
-        except RuntimeError as exc:
-            proposal["pr_error"] = str(exc)
+        ticket = tickets.create(
+            target=request.target,
+            utterance=last_user,
+            intent=proposal["intent"],
+            yaml=proposal["yaml"],
+            diff=proposal["diff"],
+            changes=proposal["changes"],
+            risk=proposal["risk"]["level"],
+            trace_id=local.id,
+        )
+        proposal["ticket_id"] = ticket["id"]
+        if request.open_pr:
+            try:
+                proposal["pr"] = _open_pr(ticket)
+            except RuntimeError as exc:
+                proposal["pr_error"] = str(exc)
 
     obs.event(
         "chat",
@@ -335,6 +346,71 @@ def trace_detail(trace_id: str) -> dict:
     if not record:
         raise HTTPException(404, "没有这条 trace")
     return record
+
+
+def _open_pr(ticket: dict) -> str:
+    """给一张 ticket 开 PR。已经有 PR 就复用它——一张 ticket 只对应一个 PR。"""
+    if ticket.get("pr"):
+        return ticket["pr"]
+
+    parts = (ticket["target"] or "").split("/")
+    if len(parts) != 3:
+        raise HTTPException(400, f"ticket 的 target 不合法：{ticket['target']!r}")
+    provider, region, name = parts
+    try:
+        url = propose.create_pull_request(
+            spec_path=str(_spec_path(provider, region, name)),
+            content=ticket["yaml"],
+            utterance=ticket["utterance"] or "来自界面的提案",
+            parsed_intent=ticket["intent"] or {},
+            level=ticket["risk"] or "中",
+            ticket_id=ticket["id"],
+        )
+    except RuntimeError as exc:
+        raise HTTPException(503, str(exc)) from None
+    tickets.attach_pr(ticket["id"], url, f"proposal/{ticket['id']}")
+    return url
+
+
+@app.get("/proposals", response_model=list[TicketSummary])
+def list_proposals(limit: int = 50) -> list[dict]:
+    return tickets.list_all(limit)
+
+
+@app.get("/proposals/{ticket_id}", response_model=TicketDetail, responses=ERROR_RESPONSES)
+def get_proposal(ticket_id: str) -> dict:
+    ticket = tickets.get(ticket_id)
+    if not ticket:
+        raise HTTPException(404, f"没有这张 ticket：{ticket_id}")
+    return ticket
+
+
+@app.post("/proposals/{ticket_id}/pr", response_model=TicketDetail, responses=ERROR_RESPONSES)
+def open_pr(ticket_id: str) -> dict:
+    ticket = tickets.get(ticket_id)
+    if not ticket:
+        raise HTTPException(404, f"没有这张 ticket：{ticket_id}")
+    if ticket["status"] not in ("draft", "pr_open"):
+        raise HTTPException(409, f"状态是 {ticket['status']}，不能再开 PR")
+    _open_pr(ticket)
+    return tickets.get(ticket_id)
+
+
+@app.post("/proposals/sync", response_model=list[TicketSummary])
+def sync_proposals(limit: int = 50) -> list[dict]:
+    """从 GitHub 同步 PR 状态：merged / closed。"""
+    token = os.environ.get("GITHUB_TOKEN")
+    repo = os.environ.get("GITHUB_REPO", "Tania-X/infra-live")
+    for ticket in tickets.list_all(limit):
+        if ticket["status"] not in ("pr_open",) or not ticket["pr"]:
+            continue
+        try:
+            number = int(ticket["pr"].rstrip("/").split("/")[-1])
+            state = github_pr.get_pull_state(repo, number, token or "")
+        except Exception:
+            continue
+        tickets.set_status(ticket["id"], "merged" if state["merged"] else "closed")
+    return tickets.list_all(limit)
 
 
 def _ledger_events(limit: int = 200) -> list[dict]:

@@ -11,6 +11,7 @@ export default defineConfig({
       "/health": API,
       "/governance": API,
       "/traces": API,
+      "/proposals": API,
       "/targets": API,
       "/chat": API,
       "/proposals": API,

@@ -93,6 +93,7 @@ class TargetDetail(BaseModel):
 
 
 class ProposalOut(BaseModel):
+    ticket_id: str | None = Field(default=None, description="提案的身份证")
     intent: dict = Field(description="已过 schema 校验的意图")
     yaml: str = Field(description="这份提案会写入的完整 YAML")
     diff: str = Field(description="统一 diff：当前文件 → 提案文件")
@@ -104,6 +105,7 @@ class ProposalOut(BaseModel):
 
 class ProposalResponse(ProposalOut):
     target: str
+    ticket_id: str | None = Field(default=None, description="提案的身份证")
 
 
 class ChatMessageIn(BaseModel):
@@ -197,3 +199,21 @@ class TraceSummary(BaseModel):
 
 class TraceDetail(TraceSummary):
     spans: list[SpanOut]
+
+
+class TicketSummary(BaseModel):
+    id: str
+    at: str
+    target: str | None = None
+    utterance: str | None = None
+    risk: str | None = None
+    status: Literal["draft", "pr_open", "merged", "applied", "closed"]
+    pr: str | None = None
+    trace_id: str | None = None
+
+
+class TicketDetail(TicketSummary):
+    intent: dict | None = None
+    yaml: str | None = None
+    diff: str | None = None
+    changes: list[ChangeOut] = []

@@ -127,6 +127,19 @@
 
 `pr` 只有 `open_pr=true` 且开成功时才有值；失败时 `pr` 为 `null`、`pr_error` 给出原因——提案本身不会丢。
 
+响应里还有 `ticket_id`：**每次变更一张 ticket，对应一个 PR**，分支名是 `proposal/<ticket_id>`。
+
+### 提案（ticket）接口
+
+| 接口 | 作用 |
+|---|---|
+| `GET /proposals?limit=50` | 提案列表（id、状态、风险、PR） |
+| `GET /proposals/{ticket_id}` | 详情：意图、YAML、diff、变更 |
+| `POST /proposals/{ticket_id}/pr` | 给草稿开 PR（已有 PR 会复用） |
+| `POST /proposals/sync` | 从 GitHub 同步 merged / closed |
+
+状态机：`draft → pr_open → merged → applied`，分支 `closed`。
+
 ## POST /chat
 
 请求：

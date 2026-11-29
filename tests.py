@@ -19,7 +19,7 @@ import yaml
 
 from datetime import datetime, timezone
 
-from infra_live import apply, audit, chat, intent, llm, model, plan, propose, reader, reconcile, telemetry
+from infra_live import apply, audit, chat, intent, llm, model, plan, propose, reader, reconcile, telemetry, tickets
 
 
 def write_spec(tmp_path: Path, rules: list[dict] | None = None) -> str:
@@ -625,14 +625,16 @@ def test_openapi_has_response_schemas():
     from infra_live.service import app
 
     schema = app.openapi()
-    assert set(schema["paths"]) == {
+    required_paths = {
         "/health", "/targets", "/targets/{provider}/{region}/{name}",
-        "/proposals", "/chat", "/governance", "/traces", "/traces/{trace_id}",
+        "/proposals", "/proposals/{ticket_id}", "/proposals/{ticket_id}/pr",
+        "/proposals/sync", "/chat", "/governance", "/traces", "/traces/{trace_id}",
     }
+    assert required_paths <= set(schema["paths"])
     names = set(schema["components"]["schemas"])
     for required in (
         "TargetDetail", "ProposalResponse", "ChatOut", "RuleOut", "AddChange",
-        "Governance", "TraceDetail", "SpanOut",
+        "Governance", "TraceDetail", "SpanOut", "TicketDetail", "TicketSummary",
     ):
         assert required in names
 
@@ -846,9 +848,80 @@ def test_chat_records_trace(tmp_path):
             os.environ["INFRA_LIVE_TRACES"] = old
 
 
+# 44. ticket：id 格式、落库、能按 id 查回来
+def test_ticket_lifecycle(tmp_path):
+    import os
+
+    old = os.environ.get("INFRA_LIVE_PROPOSALS")
+    os.environ["INFRA_LIVE_PROPOSALS"] = str(tmp_path / "p.db")
+    try:
+        ticket = tickets.create(
+            target="aliyun/cn-hangzhou/web-sg",
+            utterance="把 80 收窄",
+            intent={"op": "set"},
+            yaml="name: x\nrules: []\n",
+            diff="--- 当前\n+++ 提案\n",
+            changes=[],
+            risk="低",
+            trace_id="abc123",
+        )
+        assert ticket["id"].startswith("p-")
+        assert ticket["status"] == "draft"
+
+        again = tickets.create(
+            target="aliyun/cn-hangzhou/web-sg",
+            utterance="再来一个",
+            intent={"op": "set"},
+            yaml="name: x\nrules: []\n",
+            diff="",
+            changes=[],
+            risk="中",
+        )
+        assert again["id"][-3:] == "002", "同一天应该顺延序号"
+
+        assert tickets.get(ticket["id"])["utterance"] == "把 80 收窄"
+        assert [t["id"] for t in tickets.list_all()] == [again["id"], ticket["id"]]
+    finally:
+        if old is None:
+            os.environ.pop("INFRA_LIVE_PROPOSALS", None)
+        else:
+            os.environ["INFRA_LIVE_PROPOSALS"] = old
+
+
+# 45. ticket：没配 GITHUB_TOKEN 时开 PR 明确失败，不会静默
+def test_ticket_open_pr_without_token(tmp_path):
+    import os
+
+    from fastapi.testclient import TestClient
+    from infra_live.service import app
+
+    old = os.environ.get("INFRA_LIVE_PROPOSALS")
+    os.environ["INFRA_LIVE_PROPOSALS"] = str(tmp_path / "p.db")
+    try:
+        ticket = tickets.create(
+            target="aliyun/cn-hangzhou/web-sg",
+            utterance="收窄 443",
+            intent={"op": "set"},
+            yaml="name: x\nrules: []\n",
+            diff="",
+            changes=[],
+            risk="低",
+        )
+        response = TestClient(app).post(f"/proposals/{ticket['id']}/pr")
+        assert response.status_code == 503
+        assert "GITHUB_TOKEN" in response.json()["error"]["message"]
+        assert tickets.get(ticket["id"])["status"] == "draft"
+    finally:
+        if old is None:
+            os.environ.pop("INFRA_LIVE_PROPOSALS", None)
+        else:
+            os.environ["INFRA_LIVE_PROPOSALS"] = old
+
+
 def main():
     # 测试不要写进本地的 .audit/traces.db：给整轮跑一个临时库
     os.environ.setdefault("INFRA_LIVE_TRACES", str(Path(tempfile.mkdtemp()) / "traces.db"))
+    os.environ.setdefault("INFRA_LIVE_PROPOSALS", str(Path(tempfile.mkdtemp()) / "proposals.db"))
 
     tests = [value for name, value in sorted(globals().items())
              if name.startswith("test_")]

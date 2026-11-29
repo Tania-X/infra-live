@@ -1,0 +1,141 @@
+import { useEffect, useState } from "react";
+import { api, type TicketDetail, type TicketStatus, type TicketSummary } from "../api";
+import { Badge, DiffView } from "../components";
+
+const STATUS: Record<TicketStatus, string> = {
+  draft: "草稿",
+  pr_open: "等 review",
+  merged: "已合并",
+  applied: "已生效",
+  closed: "已关闭",
+};
+
+function time(at: string) {
+  return at.replace("T", " ").replace("+00:00", "").slice(0, 19);
+}
+
+export function ProposalsPage() {
+  const [tickets, setTickets] = useState<TicketSummary[]>([]);
+  const [detail, setDetail] = useState<TicketDetail | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  function refresh() {
+    api
+      .tickets()
+      .then(setTickets)
+      .catch((err: Error) => setError(err.message));
+  }
+
+  useEffect(refresh, []);
+
+  async function openPr(id: string) {
+    setBusy(true);
+    try {
+      setDetail(await api.openPr(id));
+      refresh();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function sync() {
+    setBusy(true);
+    try {
+      setTickets(await api.syncTickets());
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (error) return <div className="error">{error}</div>;
+
+  return (
+    <div className="stack">
+      <section className="card">
+        <div className="row">
+          <h2>提案</h2>
+          <span className="tag">{tickets.length} 张 ticket</span>
+          <button className="ghost" onClick={() => void sync()} disabled={busy}>
+            同步 PR 状态
+          </button>
+        </div>
+        <p className="muted small">
+          每次变更一张 ticket，对应一个 Git PR。id 形如 <code>p-20261129-001</code>，分支就是{" "}
+          <code>proposal/&lt;id&gt;</code>。
+        </p>
+
+        {tickets.length === 0 ? (
+          <p className="muted">还没有提案。去「对话」页说一句。</p>
+        ) : (
+          <table>
+            <thead>
+              <tr>
+                <th>ticket</th>
+                <th>时间</th>
+                <th>原话</th>
+                <th>风险</th>
+                <th>状态</th>
+                <th>PR</th>
+              </tr>
+            </thead>
+            <tbody>
+              {tickets.map((ticket) => (
+                <tr key={ticket.id} className="clickable" onClick={() => void api.ticket(ticket.id).then(setDetail)}>
+                  <td className="mono">{ticket.id}</td>
+                  <td className="muted mono">{time(ticket.at)}</td>
+                  <td className="muted">{ticket.utterance ?? "—"}</td>
+                  <td>{ticket.risk ?? "—"}</td>
+                  <td>{STATUS[ticket.status]}</td>
+                  <td>
+                    {ticket.pr ? (
+                      <a className="pr" href={ticket.pr} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>
+                        链接 ↗
+                      </a>
+                    ) : (
+                      <span className="muted">—</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+
+      {detail && (
+        <section className="card">
+          <div className="row">
+            <h3 style={{ margin: 0 }}>{detail.id}</h3>
+            <span className="tag">{STATUS[detail.status]}</span>
+            {detail.risk && <Badge level={detail.risk as never} />}
+            <button className="ghost" onClick={() => setDetail(null)}>关闭</button>
+            {detail.status === "draft" && (
+              <button onClick={() => void openPr(detail.id)} disabled={busy}>开 PR</button>
+            )}
+            {detail.pr && (
+              <a className="pr" href={detail.pr} target="_blank" rel="noreferrer">在 GitHub 看 ↗</a>
+            )}
+          </div>
+          <p className="muted">{detail.utterance}</p>
+
+          {detail.diff && (
+            <>
+              <h4>文件差异</h4>
+              <DiffView diff={detail.diff} />
+            </>
+          )}
+          <details>
+            <summary>意图与 YAML</summary>
+            <pre>{JSON.stringify(detail.intent, null, 2)}</pre>
+            <pre>{detail.yaml}</pre>
+          </details>
+        </section>
+      )}
+    </div>
+  );
+}

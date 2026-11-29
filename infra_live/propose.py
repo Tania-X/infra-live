@@ -139,17 +139,23 @@ def create_pull_request(
     utterance: str,
     parsed_intent: dict,
     level: str,
+    ticket_id: str | None = None,
 ) -> str:
-    """把新文件推成一个 PR。token 只从环境变量读。"""
+    """把新文件推成一个 PR。token 只从环境变量读。
+
+    有 ticket id 时，分支名直接用 `proposal/<ticket>`——从 Git 能反查到台账。
+    """
     token = os.environ.get("GITHUB_TOKEN")
     if not token:
         raise RuntimeError("缺少 GITHUB_TOKEN（只放环境变量，不要写进文件）")
 
     repo = os.environ.get("GITHUB_REPO", "Tania-X/infra-live")
     base = os.environ.get("GITHUB_BASE", "main")
-    branch = f"proposal/{datetime.now():%Y%m%d-%H%M%S}"
+    branch = f"proposal/{ticket_id}" if ticket_id else f"proposal/{datetime.now():%Y%m%d-%H%M%S}"
+    ticket_line = f"**ticket**：`{ticket_id}`\n\n" if ticket_id else ""
     body = (
         f"由 `infra-live propose` 生成，只改了 `{spec_path}`，没有执行任何云操作。\n\n"
+        + ticket_line +
         f"**原话**：{utterance}\n\n"
         "**意图**（模型输出，已过 schema 校验）：\n"
         f"```json\n{json.dumps(parsed_intent, ensure_ascii=False, indent=2)}\n```\n\n"

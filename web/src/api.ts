@@ -46,6 +46,7 @@ export interface TargetDetail {
 }
 
 export interface Proposal {
+  ticket_id?: string | null;
   intent: Record<string, unknown>;
   yaml: string;
   diff: string;
@@ -86,6 +87,10 @@ export const api = {
   health: () => request<{ status: string }>("/health"),
   governance: () => request<Governance>("/governance"),
   traces: (limit = 20) => request<TraceSummary[]>(`/traces?limit=${limit}`),
+  tickets: () => request<TicketSummary[]>("/proposals"),
+  ticket: (id: string) => request<TicketDetail>(`/proposals/${id}`),
+  openPr: (id: string) => request<TicketDetail>(`/proposals/${id}/pr`, { method: "POST" }),
+  syncTickets: () => request<TicketSummary[]>("/proposals/sync", { method: "POST" }),
   trace: (id: string) => request<TraceDetail>(`/traces/${id}`),
   targets: () => request<TargetSummary[]>("/targets"),
   target: (target: string) => request<TargetDetail>(`/targets/${target}`),
@@ -151,4 +156,25 @@ export interface TraceSummary {
 
 export interface TraceDetail extends TraceSummary {
   spans: SpanOut[];
+}
+
+
+export type TicketStatus = "draft" | "pr_open" | "merged" | "applied" | "closed";
+
+export interface TicketSummary {
+  id: string;
+  at: string;
+  target: string | null;
+  utterance: string | null;
+  risk: string | null;
+  status: TicketStatus;
+  pr: string | null;
+  trace_id: string | null;
+}
+
+export interface TicketDetail extends TicketSummary {
+  intent: Record<string, unknown> | null;
+  yaml: string | null;
+  diff: string | null;
+  changes: Change[];
 }

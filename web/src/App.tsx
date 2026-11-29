@@ -4,14 +4,16 @@ import { AboutPage } from "./pages/About";
 import { ChatPage } from "./pages/Chat";
 import { GovernancePage } from "./pages/Governance";
 import { ObservabilityPage } from "./pages/Observability";
+import { ProposalsPage } from "./pages/Proposals";
 import { ResourcesPage } from "./pages/Resources";
 
-type Tab = "resources" | "governance" | "chat" | "observability" | "about";
+type Tab = "resources" | "governance" | "chat" | "proposals" | "observability" | "about";
 
 const TABS: { key: Tab; label: string }[] = [
   { key: "resources", label: "资源" },
   { key: "governance", label: "治理" },
   { key: "chat", label: "对话" },
+  { key: "proposals", label: "提案" },
   { key: "observability", label: "观测" },
   { key: "about", label: "关于" },
 ];
@@ -83,6 +85,7 @@ export function App() {
         {tab === "resources" && <ResourcesPage target={target} />}
         {tab === "governance" && <GovernancePage />}
         {tab === "chat" && <ChatPage target={target} />}
+        {tab === "proposals" && <ProposalsPage />}
         {tab === "observability" && <ObservabilityPage />}
         {tab === "about" && <AboutPage />}
       </main>
