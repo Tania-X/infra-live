@@ -1,0 +1,34 @@
+# 起服务：docker compose up
+#
+# 密钥从宿主环境或同目录的 .env 读（compose 会自动加载），
+# **不要**把密钥写死在这个文件里——它是要进 Git 的。
+
+services:
+  infra-live:
+    build:
+      context: .
+      args:
+        # 国内拉不动官方镜像时：PYTHON_IMAGE=docker.m.daocloud.io/library/python:3.12-slim docker compose up
+        PYTHON_IMAGE: ${PYTHON_IMAGE:-python:3.12-slim}
+    image: infra-live:0.2.0
+    ports:
+      - "8000:8000"
+    environment:
+      # 只在需要「一句话提案」时才有用
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      # 只用于开 PR，作用域应该只到 envs/ 的写权限
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+    volumes:
+      # 期望状态和快照以只读方式挂进来：服务没有写这些文件的理由
+      - ./envs:/app/envs:ro
+      - ./current.json:/app/current.json:ro
+    command: ["serve", "--host", "0.0.0.0"]
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')
+      interval: 30s
+      timeout: 3s
+      retries: 3

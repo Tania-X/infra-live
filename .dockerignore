@@ -1,0 +1,18 @@
+# 这些东西不进镜像
+.venv/
+.git/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.audit/
+demos/
+tests.py
+.pytest_cache/
+.ruff_cache/
+.DS_Store
+docker-compose.override.yml
+.env
+*.md
+!README.md

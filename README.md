@@ -41,6 +41,7 @@ python3 -m venv .venv && .venv/bin/pip install -e ".[aliyun,service,test]"
 | `infra_live/cli.py` | 命令行入口：`infra-live <plan|audit|apply|propose|fmt|serve>` |
 | `tests.py` | 25 条行为测试，不依赖 pytest |
 | `pyproject.toml` | 包元数据、依赖、命令行入口 |
+| `Dockerfile` / `compose.yaml` | 镜像与服务编排 |
 
 ## 目录即目标
 
@@ -125,6 +126,34 @@ export GITHUB_TOKEN=... GITHUB_REPO=Tania-X/infra-live GITHUB_BASE=main
 | 规则模型 | 语义：端口区间、CIDR 掩码、协议与端口是否匹配 | `model.py` |
 
 `propose.py --schema` 会打印 JSON Schema。换成支持结构化输出的模型时，直接把它作为 `response_format` 传过去，模型在解码层就被约束住了。
+
+## Docker
+
+```bash
+docker build -t infra-live:0.2.0 .
+
+docker run --rm infra-live:0.2.0 plan
+docker run --rm infra-live:0.2.0 audit --current current.json
+docker run --rm -p 8000:8000 infra-live:0.2.0 serve --host 0.0.0.0
+```
+
+或者直接起服务：
+
+```bash
+docker compose up          # http://127.0.0.1:8000
+```
+
+镜像里已经装好 `[service,aliyun]`，用非 root（uid 10001）跑，`envs/` 和 `current.json` 打进了镜像当默认值，实际使用时用卷挂载覆盖。
+
+**国内拉不动官方基础镜像**时，换个源：
+
+```bash
+docker build --build-arg PYTHON_IMAGE=docker.m.daocloud.io/library/python:3.12-slim .
+# 或
+PYTHON_IMAGE=docker.m.daocloud.io/library/python:3.12-slim docker compose up
+```
+
+`compose.yaml` 里两个密钥都从宿主环境读，**不要**写进文件——它是要进 Git 的。
 
 ## HTTP 服务
 
