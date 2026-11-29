@@ -13,6 +13,7 @@ import tempfile
 from pathlib import Path
 
 import apply
+import audit
 import intent
 import model
 import plan
@@ -351,12 +352,37 @@ def test_target_from_path():
     assert reader.target_from_path("envs/aliyun/cn-hangzhou/web-sg.yaml") == (
         "aliyun", "cn-hangzhou", "web-sg",
     )
+    assert reader.target_from_path("/tmp/x/envs/aliyun/cn-hangzhou/web-sg.yaml") == (
+        "aliyun", "cn-hangzhou", "web-sg",
+    )
     try:
         reader.target_from_path("current.json")
     except ValueError:
         pass
     else:
         raise AssertionError("路径不合约定时应该报错")
+
+
+# 23. audit：判的是存量，不是变更——现状里就有 22 对全网
+def test_audit_flags_existing_state():
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        code = audit.main(["audit.py", "--current", "current.json"])
+    text = out.getvalue()
+    assert code == 2
+    assert "22/22 对全网" in text
+    assert "严重" in text
+
+
+# 24. 不带端口的协议不该按"管理端口"判
+def test_portless_protocol_not_judged_by_managed_ports():
+    level, reason = plan.judge_rule(
+        {"direction": "ingress", "protocol": "icmp", "ports": "any",
+         "peer": "0.0.0.0/0", "action": "accept", "note": ""},
+        existing=True,
+    )
+    assert level == "中"
+    assert "icmp" in reason
 
 
 def main():

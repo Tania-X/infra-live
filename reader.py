@@ -59,11 +59,16 @@ def read_fixture(path: str | Path) -> dict:
 def target_from_path(path: str | Path) -> tuple[str, str, str]:
     """从 `envs/<provider>/<region>/<name>.yaml` 里读出目标。目录就是目标。"""
     parts = Path(path).parts
-    if len(parts) < 4 or parts[0] != "envs":
+    if "envs" not in parts:
         raise ValueError(
             f"期望状态路径应该是 envs/<provider>/<region>/<name>.yaml，收到 {path}"
         )
-    return parts[1], parts[2], Path(parts[3]).stem
+    rest = parts[parts.index("envs") + 1:]
+    if len(rest) < 3:
+        raise ValueError(
+            f"期望状态路径应该是 envs/<provider>/<region>/<name>.yaml，收到 {path}"
+        )
+    return rest[0], rest[1], Path(rest[2]).stem
 
 
 def _aliyun_client(region: str):

@@ -32,6 +32,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 | `model.py` | 规范形 + 比对：`parse` / `dump` / `diff` |
 | `plan.py` | 判风险 + 打印 |
 | `apply.py` | 把差异落到「云」上，读回校验（现在云是 JSON 文件） |
+| `audit.py` | 巡检**现状**，只出结论、不改任何东西 |
 | `intent.py` | 意图的 JSON Schema 与校验（Pydantic），形状之外一律拒绝 |
 | `propose.py` | 一句话 → 意图 JSON → 规则变更（`--pr` 直接开 PR） |
 | `github_pr.py` | 建分支 / 写文件 / 开 PR，只碰这一个文件 |
@@ -121,6 +122,33 @@ export GITHUB_TOKEN=... GITHUB_REPO=Tania-X/infra-live GITHUB_BASE=v0
 | 规则模型 | 语义：端口区间、CIDR 掩码、协议与端口是否匹配 | `model.py` |
 
 `propose.py --schema` 会打印 JSON Schema。换成支持结构化输出的模型时，直接把它作为 `response_format` 传过去，模型在解码层就被约束住了。
+
+## 巡检：现在安不安全
+
+`plan` 判"这次改了什么"，`audit` 判"现在是什么样"。同一套风险规则，措辞不同。
+
+```bash
+.venv/bin/python audit.py --current current.json
+.venv/bin/python audit.py --live envs/aliyun/cn-hangzhou/web-sg.yaml
+```
+
+真实安全组的一次巡检：
+
+```
+巡检：aliyun:cn-hangzhou/video2sop（实时）（6 条规则）
+
+  ⛔ 严重  22/22 对全网（0.0.0.0/0）开放，且是管理端口
+  ⛔ 严重  3389/3389 对全网（0.0.0.0/0）开放，且是管理端口
+  🟠 高    443/443 对全网（0.0.0.0/0）开放
+  🟠 高    50001/50001 对全网（0.0.0.0/0）开放
+  🟠 高    80/80 对全网（0.0.0.0/0）开放
+  🟡 中    icmp 对全网（0.0.0.0/0）开放
+
+结论：2 条严重、3 条高、1 条中
+退出码 2
+```
+
+它只读、只打印。发现的问题要走正常提案流程才能改——**巡检不给你快捷方式**，否则就绕过了 Git 审批。
 
 ## 执行：假云端先把"写"走顺
 

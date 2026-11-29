@@ -115,6 +115,39 @@ def judge_modify(before: dict, after: dict) -> tuple[str, str]:
     return level, "；".join(part[1] for part in parts)
 
 
+# 不带端口的协议：管理端口那套判定对它们不适用
+PORTLESS = {"icmp", "icmpv6", "gre"}
+
+
+def judge_rule(rule: dict, *, existing: bool = False) -> tuple[str, str]:
+    """判一条规则本身的风险。
+
+    `existing=True` 用在巡检（audit）上：判"现状"；
+    `existing=False` 用在提案（plan）上：判"新增"。
+    规则一样，只是措辞不同——这是 audit 和 plan 唯一的区别。
+    """
+    prefix = "现状" if existing else "新增"
+
+    if rule["action"] == "drop":
+        return "低", f'{prefix}拒绝规则 {rule["ports"]} ← {rule["peer"]}'
+
+    public = rule["peer"] in WORLD
+
+    if rule["protocol"] in PORTLESS:
+        if public:
+            return "中", f'{rule["protocol"]} 对全网（{rule["peer"]}）开放'
+        return "低", f'{rule["protocol"]} 规则 {rule["peer"]}'
+
+    start, end = port_span(rule)
+    danger = any(start <= port <= end for port in DANGER_PORTS)
+
+    if public and danger:
+        return "禁止合并", f'{rule["ports"]} 对全网（{rule["peer"]}）开放，且是管理端口'
+    if public:
+        return "高", f'{rule["ports"]} 对全网（{rule["peer"]}）开放'
+    return "中", f'{prefix}放行 {rule["ports"]} ← {rule["peer"]}'
+
+
 def judge(changes: list[dict]) -> tuple[str, list[str]]:
     """五条判定规则。多了就是噪音，所以先只留五条。"""
     level = "低"
@@ -142,21 +175,7 @@ def judge(changes: list[dict]) -> tuple[str, list[str]]:
             bump(*judge_modify(change["before"], change["after"]))
             continue
 
-        rule = change["rule"]
-        if rule["action"] == "drop":
-            bump("低", f'新增拒绝规则 {rule["ports"]} ← {rule["peer"]}')
-            continue
-
-        public = rule["peer"] in WORLD
-        start, end = port_span(rule)
-        danger = any(start <= port <= end for port in DANGER_PORTS)
-
-        if public and danger:
-            bump("禁止合并", f'{rule["ports"]} 对全网（{rule["peer"]}）开放，且是管理端口')
-        elif public:
-            bump("高", f'{rule["ports"]} 对全网（{rule["peer"]}）开放')
-        else:
-            bump("中", f'新增放行 {rule["ports"]} ← {rule["peer"]}')
+        bump(*judge_rule(change["rule"]))
 
     return level, findings
 
