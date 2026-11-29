@@ -1,0 +1,182 @@
+#!/usr/bin/env python3
+"""apply.py —— 把期望状态落到「云」上，然后读回来校验收敛。
+
+现在「云」是 `demos/cloud.json` 一份文件，所以不需要任何凭证。
+接阿里云时只需要换掉 `write_cloud()`：把"写一个 JSON 文件"换成调 OpenAPI。
+
+它要解决四件事，这也是它存在的全部理由：
+
+1. **幂等**：已经收敛时再跑一次，什么都不做，退出码 0
+2. **半失败**：第 N 步失败，把已经改过的状态落盘，下次接着收敛
+3. **拒绝禁止项**：blocked 的变更即使被 merge 进来，apply 也不执行
+4. **收敛校验**：执行完再读一次，diff 必须为空才算成功
+
+用法：
+    python apply.py --spec envs/web-sg.yaml --cloud demos/cloud.json
+    python apply.py ... --fail-after 1        # 故意在第 1 步之后失败（演示用）
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+import yaml
+
+import model
+import plan
+import reader
+
+EXIT_APPLY_FAILED = 4
+EXIT_NOT_CONVERGED = 5
+
+DEFAULT_AUDIT = ".audit/apply.jsonl"
+
+
+def write_cloud(path: Path, ruleset: dict) -> None:
+    """把状态写回「云」。
+
+    先写临时文件再 replace，避免写到一半崩了留下一个坏文件。
+    真实实现里这里就是调 Authorize / Revoke 的地方。
+    """
+    payload = {"name": ruleset["name"], "rules": ruleset["rules"]}
+    temp = path.with_suffix(path.suffix + ".tmp")
+    temp.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    os.replace(temp, path)
+
+
+def apply_one(rules: list[dict], change: dict) -> list[dict]:
+    """执行一条变更，返回新的规则列表。"""
+    kind = change["kind"]
+
+    if kind == "add":
+        return rules + [change["rule"]]
+
+    if kind == "remove":
+        target = model.identity(change["rule"])
+        return [r for r in rules if model.identity(r) != target]
+
+    if kind == "modify":
+        before = model.identity(change["before"])
+        return [change["after"] if model.identity(r) == before else r for r in rules]
+
+    return rules          # reorder 在最后统一按期望顺序排，不在这里做
+
+
+def normalise_order(rules: list[dict], spec: dict) -> list[dict]:
+    """按期望状态的顺序排（顺序即优先级）。
+
+    已经不在期望里的规则（不该出现）留在最后，宁可显眼也不要静默丢掉。
+    """
+    order = {model.identity(rule): index for index, rule in enumerate(spec["rules"])}
+    return sorted(rules, key=lambda r: order.get(model.identity(r), len(order)))
+
+
+def audit(path: Path, entry: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="apply", description="把期望状态落到「云」上")
+    parser.add_argument("--spec", default="envs/web-sg.yaml", help="期望状态 YAML")
+    parser.add_argument("--cloud", default="demos/cloud.json", help="云端状态（现在是 JSON 文件）")
+    parser.add_argument("--audit", default=DEFAULT_AUDIT, help="审计日志路径")
+    parser.add_argument(
+        "--fail-after",
+        type=int,
+        default=-1,
+        help="执行到第 N 条之后故意失败（演示半失败，-1 表示不注入）",
+    )
+    return parser
+
+
+def main(argv: list[str]) -> int:
+    args = build_parser().parse_args(argv[1:])
+    spec_path = Path(args.spec)
+    cloud_path = Path(args.cloud)
+    audit_path = Path(args.audit)
+    fail_after = args.fail_after
+
+    spec = model.parse_ruleset(yaml.safe_load(spec_path.read_text(encoding="utf-8")))
+    observed = reader.read_fixture(cloud_path)
+
+    entry: dict = {
+        "at": datetime.now(timezone.utc).isoformat(),
+        "spec": str(spec_path),
+        "cloud": str(cloud_path),
+        "name": spec["name"],
+    }
+
+    # 1. 读不全就不动
+    if observed["unsupported"]:
+        entry |= {"result": "refused-unreadable", "unsupported": len(observed["unsupported"])}
+        audit(audit_path, entry)
+        print("\n".join(plan.unreadable_lines(observed)))
+        return plan.EXIT_UNREADABLE
+
+    changes = model.diff(spec, observed)
+    level, findings = plan.judge(changes)
+    entry |= {"changes": len(changes), "risk": level}
+
+    # 2. 已经收敛：什么都不做，这就是幂等
+    if not changes:
+        entry |= {"result": "already-converged"}
+        audit(audit_path, entry)
+        print(f"已收敛：{cloud_path} 和 {spec_path} 没有差异")
+        return 0
+
+    # 3. 禁止项就算被 merge 进来也不执行
+    if level == "禁止合并":
+        entry |= {"result": "refused-blocked"}
+        audit(audit_path, entry)
+        print("⛔ 存在禁止项，apply 拒绝执行：")
+        for finding in findings:
+            if finding.startswith("[禁止合并]"):
+                print(f"  · {finding}")
+        print(f"\n退出码 {plan.EXIT_CODE['禁止合并']}")
+        return plan.EXIT_CODE["禁止合并"]
+
+    # 4. 逐条执行；中途失败就把已经改过的部分落盘
+    rules = list(observed["rules"])
+    done = 0
+    try:
+        for change in changes:
+            if fail_after >= 0 and done >= fail_after:
+                raise RuntimeError(f"第 {done + 1} 条变更失败（--fail-after 注入）")
+            rules = apply_one(rules, change)
+            done += 1
+    except RuntimeError as exc:
+        write_cloud(cloud_path, {"name": spec["name"], "rules": normalise_order(rules, spec)})
+        entry |= {"result": "partial-failure", "applied": done, "error": str(exc)}
+        audit(audit_path, entry)
+        print(f"✗ {exc}")
+        print(f"已执行 {done}/{len(changes)} 条，当前状态已落盘；重跑会从剩下的继续。")
+        print(f"退出码 {EXIT_APPLY_FAILED}")
+        return EXIT_APPLY_FAILED
+
+    write_cloud(cloud_path, {"name": spec["name"], "rules": normalise_order(rules, spec)})
+
+    # 5. 收敛校验：读回来再比一次
+    after = reader.read_fixture(cloud_path)
+    leftover = model.diff(spec, after)
+    if leftover:
+        entry |= {"result": "not-converged", "leftover": len(leftover)}
+        audit(audit_path, entry)
+        print(f"✗ 执行完毕但未收敛，还剩 {len(leftover)} 处差异")
+        print(f"退出码 {EXIT_NOT_CONVERGED}")
+        return EXIT_NOT_CONVERGED
+
+    entry |= {"result": "applied", "applied": done}
+    audit(audit_path, entry)
+    print(f"✓ 已执行 {done} 条变更，读回校验：无差异")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv))

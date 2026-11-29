@@ -10,3 +10,8 @@ venv/
 # 密钥
 .env
 *.env
+
+# apply：审计日志 + 假云端的当前状态（由 current.json 复制生成）
+.audit/
+demos/cloud.json
+demos/cloud.json.tmp

@@ -31,6 +31,7 @@ python3 -m venv .venv && .venv/bin/pip install pyyaml
 | `reader.py` | 读取现状；读不懂的规则单独报告，不猜 |
 | `model.py` | 规范形 + 比对：`parse` / `dump` / `diff` |
 | `plan.py` | 判风险 + 打印 |
+| `apply.py` | 把差异落到「云」上，读回校验（现在云是 JSON 文件） |
 | `propose.py` | 一句话 → 意图 JSON → 规则变更（`--pr` 直接开 PR） |
 | `github_pr.py` | 建分支 / 写文件 / 开 PR，只碰这一个文件 |
 | `fmt.py` | 把 YAML 写成规范形 |
@@ -97,6 +98,26 @@ export GITHUB_TOKEN=... GITHUB_REPO=Tania-X/infra-live GITHUB_BASE=v0
 模型不写 YAML、不判风险、不执行。它给的是"想要什么"，差多少、危不危险仍然是 `plan.py` 算的。
 模型多给一个字段（比如偷偷塞个 `"risk": "low"`），直接拒绝。
 
+## 执行：假云端先把"写"走顺
+
+```bash
+cp current.json demos/cloud.json       # 「云」现在是一个 JSON 文件
+.venv/bin/python apply.py --spec envs/web-sg.yaml --cloud demos/cloud.json
+# ✓ 已执行 2 条变更，读回校验：无差异
+
+.venv/bin/python apply.py --spec envs/web-sg.yaml --cloud demos/cloud.json
+# 已收敛：没有差异（幂等）
+
+.venv/bin/python apply.py ... --fail-after 1
+# ✗ 第 2 条变更失败；已执行 1/2 条，状态已落盘；重跑会接着收敛
+```
+
+它要解决的四件事：**幂等**（收敛后再跑什么都不做）、**半失败**（改到一半失败，已改的落盘，重跑接着来）、**拒绝禁止项**（blocked 就算被 merge 进来也不执行）、**收敛校验**（执行完读回来，diff 必须为空）。
+
+审计写在 `.audit/apply.jsonl`（不进 Git），每条记录：时间、spec、cloud、改了几条、风险、结果。
+
+接阿里云时换掉 `write_cloud()` 和 `read_aliyun()` 就行，前面的判断一行不用改。
+
 ## 读取：读不懂就停下
 
 真实安全组里会有我们表达不了的东西——引用另一个安全组（只有 `source_group_id`，没有 CIDR）、前缀列表、其他厂商的特有字段。
@@ -130,6 +151,8 @@ plan 看到 `unsupported` 非空，**直接退出码 3，不给结论**：
 | 1 | 高风险，需人工逐条确认 |
 | 2 | 禁止合并（如管理端口对全网开放） |
 | 3 | 读取不完整，结论不可用 |
+| 4 | apply 中途失败（状态已落盘，重跑可继续） |
+| 5 | apply 执行完毕但未收敛（bug） |
 
 ## 现在**不**做的事
 

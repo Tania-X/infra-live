@@ -7,8 +7,12 @@
 """
 
 import contextlib
+import inspect
 import io
+import tempfile
+from pathlib import Path
 
+import apply
 import model
 import plan
 import propose
@@ -178,11 +182,88 @@ def test_propose_rejects_unknown_shape():
         raise AssertionError(f"应该拒绝：{bad}")
 
 
+# 13. apply：执行一次收敛，再跑一次什么都不做（幂等）
+def test_apply_converges_then_is_idempotent(tmp_path):
+    cloud = tmp_path / "cloud.json"
+    cloud.write_text(Path("current.json").read_text(encoding="utf-8"), encoding="utf-8")
+    audit = tmp_path / "audit.jsonl"
+    base = ["apply.py", "--spec", "envs/web-sg.yaml", "--cloud", str(cloud), "--audit", str(audit)]
+
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        code = apply.main(base)
+    assert code == 0
+    assert "已执行 2 条变更" in out.getvalue()
+
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        code = apply.main(base)
+    assert code == 0
+    assert "已收敛" in out.getvalue()
+    assert len(audit.read_text(encoding="utf-8").splitlines()) == 2
+
+
+# 14. apply：中途失败会把已改的部分落盘，重跑能接着收敛
+def test_apply_partial_failure_then_converges(tmp_path):
+    cloud = tmp_path / "cloud.json"
+    cloud.write_text(Path("current.json").read_text(encoding="utf-8"), encoding="utf-8")
+    audit = tmp_path / "audit.jsonl"
+    base = ["apply.py", "--spec", "envs/web-sg.yaml", "--cloud", str(cloud), "--audit", str(audit)]
+
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        code = apply.main(base + ["--fail-after", "1"])
+    assert code == apply.EXIT_APPLY_FAILED
+    assert "已执行 1/2 条" in out.getvalue()
+
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        code = apply.main(base)
+    assert code == 0
+    assert "已执行 1 条变更" in out.getvalue()
+
+
+# 15. apply：blocked 就算被 merge 进来也不执行，云端一个字节都不动
+def test_apply_refuses_blocked_and_touches_nothing(tmp_path):
+    cloud = tmp_path / "cloud.json"
+    cloud.write_text(Path("current.json").read_text(encoding="utf-8"), encoding="utf-8")
+    before = cloud.read_text(encoding="utf-8")
+
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        code = apply.main([
+            "apply.py", "--spec", "demos/web-sg-redis.yaml",
+            "--cloud", str(cloud), "--audit", str(tmp_path / "audit.jsonl"),
+        ])
+    assert code == 2
+    assert "拒绝执行" in out.getvalue()
+    assert cloud.read_text(encoding="utf-8") == before
+
+
+# 16. apply：读不全时同样拒绝，不动云端
+def test_apply_refuses_unreadable_cloud(tmp_path):
+    cloud = tmp_path / "cloud.json"
+    cloud.write_text(Path("demos/web-sg-unsupported.json").read_text(encoding="utf-8"), encoding="utf-8")
+
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        code = apply.main([
+            "apply.py", "--spec", "envs/web-sg.yaml",
+            "--cloud", str(cloud), "--audit", str(tmp_path / "audit.jsonl"),
+        ])
+    assert code == 3
+    assert "读取不完整" in out.getvalue()
+
+
 def main():
     tests = [value for name, value in sorted(globals().items())
              if name.startswith("test_")]
     for test in tests:
-        test()
+        if inspect.signature(test).parameters:      # 需要临时目录的测试
+            with tempfile.TemporaryDirectory() as tmp:
+                test(Path(tmp))
+        else:
+            test()
         print(f"✓ {test.__name__}")
     print(f"\n{len(tests)} 条通过")
 
