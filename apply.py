@@ -33,6 +33,7 @@ import reader
 
 EXIT_APPLY_FAILED = 4
 EXIT_NOT_CONVERGED = 5
+EXIT_STATE_CHANGED = 6
 
 DEFAULT_AUDIT = ".audit/apply.jsonl"
 
@@ -47,6 +48,11 @@ def write_cloud(path: Path, ruleset: dict) -> None:
     temp = path.with_suffix(path.suffix + ".tmp")
     temp.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     os.replace(temp, path)
+
+
+def snapshot(ruleset: dict) -> tuple:
+    """用来判断"云端有没有被别人改过"：只比语义，不比 note。"""
+    return tuple(model.identity(rule) for rule in ruleset["rules"])
 
 
 def apply_one(rules: list[dict], change: dict) -> list[dict]:
@@ -142,7 +148,21 @@ def main(argv: list[str]) -> int:
         print(f"\n退出码 {plan.EXIT_CODE['禁止合并']}")
         return plan.EXIT_CODE["禁止合并"]
 
-    # 4. 逐条执行；中途失败就把已经改过的部分落盘
+    # 4. 乐观并发：动手之前，确认云端还是我们刚才读到的样子
+    #
+    #    局限要说清楚：云端没有"比较并交换"这种原子接口，这里只是把
+    #    "读到写入"的窗口缩到最小。真撞上了会明确报错，而不是无声覆盖。
+    #    真正的互斥要靠串行（apply 一次只跑一个），这一层不做保证。
+    fresh = reader.read_fixture(cloud_path)
+    if snapshot(fresh) != snapshot(observed):
+        entry |= {"result": "state-changed"}
+        audit(audit_path, entry)
+        print("⚠ 云端在我们读取之后被改过，本次不写任何东西。")
+        print("  另一个人（或另一个 apply）刚改过同一个目标；请基于最新状态重跑。")
+        print(f"退出码 {EXIT_STATE_CHANGED}")
+        return EXIT_STATE_CHANGED
+
+    # 5. 逐条执行；中途失败就把已经改过的部分落盘
     rules = list(observed["rules"])
     done = 0
     try:
@@ -162,7 +182,7 @@ def main(argv: list[str]) -> int:
 
     write_cloud(cloud_path, {"name": spec["name"], "rules": normalise_order(rules, spec)})
 
-    # 5. 收敛校验：读回来再比一次
+    # 6. 收敛校验：读回来再比一次
     after = reader.read_fixture(cloud_path)
     leftover = model.diff(spec, after)
     if leftover:

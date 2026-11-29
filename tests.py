@@ -255,6 +255,40 @@ def test_apply_refuses_unreadable_cloud(tmp_path):
     assert "读取不完整" in out.getvalue()
 
 
+# 17. apply：动手前发现云端被别人改过 → 中止，且一个字节都不写
+def test_apply_aborts_when_cloud_changed_under_it(tmp_path):
+    cloud = tmp_path / "cloud.json"
+    cloud.write_text(Path("current.json").read_text(encoding="utf-8"), encoding="utf-8")
+    before = cloud.read_text(encoding="utf-8")
+
+    original = apply.reader.read_fixture
+    calls = {"n": 0}
+
+    def fake(path):
+        calls["n"] += 1
+        result = original(path)
+        if calls["n"] == 2:      # 第二次读 = 动手前的确认，模拟别人刚改过
+            rules = [dict(r) for r in result["rules"]]
+            rules[0]["peer"] = "10.0.0.0/8"
+            return {**result, "rules": rules}
+        return result
+
+    apply.reader.read_fixture = fake
+    try:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = apply.main([
+                "apply.py", "--spec", "envs/aliyun/cn-hangzhou/web-sg.yaml",
+                "--cloud", str(cloud), "--audit", str(tmp_path / "audit.jsonl"),
+            ])
+    finally:
+        apply.reader.read_fixture = original
+
+    assert code == apply.EXIT_STATE_CHANGED
+    assert "被改过" in out.getvalue()
+    assert cloud.read_text(encoding="utf-8") == before
+
+
 def main():
     tests = [value for name, value in sorted(globals().items())
              if name.startswith("test_")]
