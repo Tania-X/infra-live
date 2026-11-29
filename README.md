@@ -42,6 +42,9 @@ python3 -m venv .venv && .venv/bin/pip install -e ".[aliyun,service,test]"
 | `tests.py` | 25 条行为测试，不依赖 pytest |
 | `pyproject.toml` | 包元数据、依赖、命令行入口 |
 | `Dockerfile` / `compose.yaml` | 镜像与服务编排 |
+| `audit-targets.txt` | 定时巡检的目标清单（只有名字，不含规则） |
+| `scripts/audit-daily.sh` | 每天跑一次只读巡检，报告写本地 `.audit/` |
+| `deploy/com.infra-live.audit.plist` | macOS launchd 定时任务模板 |
 
 ## 目录即目标
 
@@ -126,6 +129,22 @@ export GITHUB_TOKEN=... GITHUB_REPO=Tania-X/infra-live GITHUB_BASE=main
 | 规则模型 | 语义：端口区间、CIDR 掩码、协议与端口是否匹配 | `model.py` |
 
 `propose.py --schema` 会打印 JSON Schema。换成支持结构化输出的模型时，直接把它作为 `response_format` 传过去，模型在解码层就被约束住了。
+
+## 定时巡检
+
+```bash
+bash scripts/audit-daily.sh        # 手动跑一次；报告写进 .audit/
+```
+
+装成每天 09:00 自动跑：
+
+1. 把 `deploy/com.infra-live.audit.plist` 里的 `/ABSOLUTE/PATH/TO/infra-live` 换成仓库真实路径
+2. `cp deploy/com.infra-live.audit.plist ~/Library/LaunchAgents/`
+3. `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.infra-live.audit.plist`
+
+有风险时弹一条 macOS 通知；报告只落在本地 `.audit/`，不进 Git。
+
+**为什么不在 GitHub Actions 里跑：** 这个仓库是公开的，Actions 日志和 issue 也是公开的。把第三方的安全组敞口贴上去，等于给攻击者一张地图。等仓库转私有、或把结果写进私有仓库/对象存储，再挪到 CI——workflow 写法不用变，只换结果的去处。
 
 ## Docker
 

@@ -1,0 +1,3 @@
+# 定时巡检的目标，一行一个。
+# 只写 provider/region/name，不含任何规则内容——规则只在运行时读。
+aliyun/cn-hangzhou/video2sop

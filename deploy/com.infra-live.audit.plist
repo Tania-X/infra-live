@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  每天 09:00 跑一次只读巡检。
+
+  安装：
+    1. 把下面两处 /ABSOLUTE/PATH/TO/infra-live 换成仓库的真实路径
+    2. cp deploy/com.infra-live.audit.plist ~/Library/LaunchAgents/
+    3. launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.infra-live.audit.plist
+
+  卸载：
+    launchctl bootout gui/$(id -u)/com.infra-live.audit
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.infra-live.audit</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/bash</string>
+        <string>/ABSOLUTE/PATH/TO/infra-live/scripts/audit-daily.sh</string>
+    </array>
+    <key>WorkingDirectory</key>
+    <string>/ABSOLUTE/PATH/TO/infra-live</string>
+    <key>StartCalendarInterval</key>
+    <dict>
+        <key>Hour</key>
+        <integer>9</integer>
+        <key>Minute</key>
+        <integer>0</integer>
+    </dict>
+    <key>RunAtLoad</key>
+    <false/>
+    <key>StandardOutPath</key>
+    <string>/tmp/infra-live-audit.log</string>
+    <key>StandardErrorPath</key>
+    <string>/tmp/infra-live-audit.err</string>
+</dict>
+</plist>

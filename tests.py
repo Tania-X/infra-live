@@ -368,6 +368,16 @@ def test_target_from_path():
         raise AssertionError("路径不合约定时应该报错")
 
 
+# 22b. audit 的 --live 接受路径和简写两种目标写法
+def test_audit_live_target_forms():
+    assert audit.parse_live_target("aliyun/cn-hangzhou/video2sop") == (
+        "aliyun", "cn-hangzhou", "video2sop",
+    )
+    assert audit.parse_live_target("envs/aliyun/cn-hangzhou/web-sg.yaml") == (
+        "aliyun", "cn-hangzhou", "web-sg",
+    )
+
+
 # 23. audit：判的是存量，不是变更——现状里就有 22 对全网
 def test_audit_flags_existing_state():
     out = io.StringIO()

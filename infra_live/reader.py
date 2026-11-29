@@ -164,9 +164,12 @@ def read_aliyun(name: str, region: str) -> dict:
         raise RuntimeError("未安装阿里云 SDK") from exc
 
     client = _aliyun_client(region)
-    found = client.describe_security_groups(
-        ecs.DescribeSecurityGroupsRequest(region_id=region, security_group_name=name)
-    )
+    try:
+        found = client.describe_security_groups(
+            ecs.DescribeSecurityGroupsRequest(region_id=region, security_group_name=name)
+        )
+    except Exception as exc:          # SDK 的异常类型五花八门，在这一层统一收口
+        raise RuntimeError(f"调用阿里云失败：{exc}") from None
     groups = getattr(getattr(found.body, "security_groups", None), "security_group", None) or []
     if not groups:
         raise RuntimeError(
@@ -179,11 +182,14 @@ def read_aliyun(name: str, region: str) -> dict:
     seen: set[tuple] = set()
 
     for direction in ("ingress", "egress"):
-        resp = client.describe_security_group_attribute(
-            ecs.DescribeSecurityGroupAttributeRequest(
-                region_id=region, security_group_id=sg_id, direction=direction
+        try:
+            resp = client.describe_security_group_attribute(
+                ecs.DescribeSecurityGroupAttributeRequest(
+                    region_id=region, security_group_id=sg_id, direction=direction
+                )
             )
-        )
+        except Exception as exc:
+            raise RuntimeError(f"读规则失败：{exc}") from None
         for perm in getattr(getattr(resp.body, "permissions", None), "permission", None) or []:
             item = _map_permission(perm, direction)
             if "raw" in item:

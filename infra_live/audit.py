@@ -31,6 +31,18 @@ LEVEL_LABEL = {
 }
 
 
+def parse_live_target(raw: str) -> tuple[str, str, str]:
+    """`--live` 接受两种写法：
+
+        envs/aliyun/cn-hangzhou/web-sg.yaml   有期望状态文件时
+        aliyun/cn-hangzhou/web-sg             只巡检，不需要文件
+    """
+    if raw.count("/") == 2 and not raw.startswith("envs/"):
+        provider, region, name = raw.split("/")
+        return provider, region, name
+    return reader.target_from_path(raw)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="audit", description="巡检现状（只读）")
     source = parser.add_mutually_exclusive_group(required=True)
@@ -43,7 +55,7 @@ def main(argv: list[str]) -> int:
     args = build_parser().parse_args(argv[1:])
 
     if args.live:
-        provider, region, name = reader.target_from_path(args.live)
+        provider, region, name = parse_live_target(args.live)
         if provider != "aliyun":
             print(f"⛔ 还不支持 provider={provider}")
             return plan.EXIT_UNREADABLE
