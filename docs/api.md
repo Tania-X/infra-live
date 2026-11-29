@@ -115,13 +115,17 @@
   "target": "aliyun/cn-hangzhou/web-sg",
   "intent": { "op": "set", "rule": { "...": "..." } },
   "yaml": "name: web-sg\nrules:\n  - direction: ingress\n...",
+  "diff": "--- 当前\n+++ 提案\n@@ -15,6 +15,6 @@\n-    peer: 0.0.0.0/0\n+    peer: 203.0.113.0/24",
   "changes": [ "..." ],
   "risk": { "level": "低", "findings": [ "..." ] },
-  "pr": null
+  "pr": null,
+  "pr_error": null
 }
 ```
 
-`intent` 是模型输出经过 schema 校验后的结果；`yaml` 是这份提案会写入的完整文件内容。
+`intent` 是模型输出经过 schema 校验后的结果；`yaml` 是这份提案会写入的完整文件内容；`diff` 是「当前文件 → 提案文件」的统一 diff，前端直接按行着色渲染。
+
+`pr` 只有 `open_pr=true` 且开成功时才有值；失败时 `pr` 为 `null`、`pr_error` 给出原因——提案本身不会丢。
 
 ## POST /chat
 
@@ -132,7 +136,8 @@
   "target": "aliyun/cn-hangzhou/web-sg",
   "messages": [
     { "role": "user", "content": "这个安全组现在有什么风险？" }
-  ]
+  ],
+  "open_pr": false
 }
 ```
 
@@ -144,6 +149,15 @@
   "tool_calls": ["describe_target"],
   "proposal": null
 }
+```
+
+`open_pr=true` 时，如果这一轮产出了提案，会直接开 PR，并把链接放进 `proposal.pr`：
+
+```json
+{
+  "reply": "提案已生成，未执行。",
+  "tool_calls": ["describe_target", "propose_change"],
+  "proposal": { "intent": {}, "yaml": "...", "diff": "...", "pr": "https://github.com/..." }
 ```
 
 - 服务端**无状态**：多轮对话由前端把历史一起带上（最多 20 条）

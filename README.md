@@ -45,7 +45,9 @@ docker run --rm -p 8000:8000 infra-live:0.3.0 serve --host 0.0.0.0
 
 ![对话](docs/screenshot-chat.png)
 
-对话页里能看到模型调了哪些工具（`describe_target` / `propose_change`），提案卡片标着「未执行 · 要人来开 PR 并 merge」。
+对话页里能看到模型调了哪些工具（`describe_target` / `propose_change`），提案卡片标着「未执行 · 要人来开 PR 并 merge」，下面是**当前文件 → 提案文件**的彩色 diff。
+
+输入框旁边有个开关：「出提案后直接开 PR」。关着的时候提案只是草稿；打开才会把同一份内容推成 PR——**PR 的 merge 仍然由你在 GitHub 决定**。
 
 前端在 `web/`（Vite + React + TypeScript），构建产物由 `infra-live serve` 托管。
 
@@ -186,6 +188,24 @@ cp current.json demos/cloud.json
 契约：`/openapi.json` 有全部响应 schema（含 `changes` 的判别联合），人读版在 [docs/api.md](docs/api.md)。
 
 **服务里没有 `apply`，也不应该有。** 一旦服务能执行，"审批"就从 merge 变成了点按钮。服务现在没有认证和限流，只能跑在本机或内网。
+
+## 观测
+
+每次对话写一条事件到 `.audit/events.jsonl`（不进 Git）：
+
+```json
+{"at": "...", "event": "chat", "trace": "a1b2c3", "target": "aliyun/cn-hangzhou/web-sg",
+ "tools": ["describe_target", "propose_change"], "turns": 1, "input_chars": 26,
+ "has_proposal": true, "risk": "低", "pr": null, "latency_ms": 8123}
+```
+
+**内容默认不落盘**：用户原话里可能有内网 IP 和安全组 ID，进了日志，日志本身就成了敏感资产。要调试可以显式打开：
+
+```bash
+INFRA_LIVE_LOG_CONTENT=1 infra-live serve    # 内容和回复都会截断到 200 字
+```
+
+以后接 OTLP（你已经有一台跑 Jaeger 的机器）只需要换 `obs.event` 的出口，调用点不用动。
 
 ## 部署
 

@@ -95,13 +95,15 @@ class TargetDetail(BaseModel):
 class ProposalOut(BaseModel):
     intent: dict = Field(description="已过 schema 校验的意图")
     yaml: str = Field(description="这份提案会写入的完整 YAML")
+    diff: str = Field(description="统一 diff：当前文件 → 提案文件")
     changes: list[ChangeOut]
     risk: RiskOut
+    pr: str | None = Field(default=None, description="open_pr=true 时返回 PR 链接")
+    pr_error: str | None = Field(default=None, description="开 PR 失败时的原因")
 
 
 class ProposalResponse(ProposalOut):
     target: str
-    pr: str | None = Field(default=None, description="open_pr=true 时返回 PR 链接")
 
 
 class ChatMessageIn(BaseModel):
@@ -112,6 +114,7 @@ class ChatMessageIn(BaseModel):
 class ChatRequest(BaseModel):
     target: str = Field(examples=["aliyun/cn-hangzhou/web-sg"])
     messages: list[ChatMessageIn] = Field(min_length=1, max_length=20)
+    open_pr: bool = Field(default=False, description="模型给出提案后，直接开 PR")
 
 
 class ChatOut(BaseModel):

@@ -202,3 +202,40 @@ pre {
   font-size: 12px;
   line-height: 1.5;
 }
+
+
+h4 { font-size: 12px; color: var(--muted); margin: 14px 0 6px; font-weight: 500; }
+
+.diff {
+  margin: 0;
+  padding: 8px 0;
+  background: #0b0f13;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-x: auto;
+  max-height: 320px;
+}
+.diff > div { padding: 0 12px; white-space: pre; }
+.diff-add { background: rgba(63, 185, 80, 0.12); color: #7ee787; }
+.diff-del { background: rgba(248, 81, 73, 0.12); color: #ffa198; }
+.diff-hunk { color: var(--accent); }
+.diff-head { color: var(--muted); }
+
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.toggle input { accent-color: var(--accent); }
+
+.pr {
+  color: var(--accent);
+  font-size: 13px;
+  margin-left: auto;
+}
+.error-inline { color: var(--blocked); font-size: 12px; }

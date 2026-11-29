@@ -16,6 +16,28 @@ from pathlib import Path
 from infra_live import apply, audit, chat, intent, llm, model, plan, propose, reader
 
 
+def write_spec(tmp_path: Path) -> str:
+    """写一份自包含的期望状态。
+
+    测试不能依赖仓库里 envs/ 的内容——否则任何一次正常的提案 PR 都会把
+    测试跑红（第一次 AI 开 PR 时就发生了：断言"已执行 2 条变更"，而提案
+    让文件多了一处差异）。
+    """
+    rules = [
+        {"direction": "ingress", "protocol": "tcp", "ports": "22/22",
+         "peer": "198.51.100.7/32", "action": "accept"},
+        {"direction": "ingress", "protocol": "tcp", "ports": "443/443",
+         "peer": "203.0.113.0/24", "action": "accept"},
+        {"direction": "ingress", "protocol": "tcp", "ports": "80/80",
+         "peer": "0.0.0.0/0", "action": "accept"},
+    ]
+    path = tmp_path / "spec.yaml"
+    path.write_text(
+        model.dump(model.parse_ruleset({"name": "test-sg", "rules": rules})), encoding="utf-8"
+    )
+    return str(path)
+
+
 class Skip(Exception):
     """依赖没装就跳过，而不是假装通过。"""
 
@@ -147,21 +169,21 @@ def test_propose_remove_by_port_group():
 
 
 # 10. 读不全时必须拒绝出结论，而不是给一个漏掉的 diff
-def test_unreadable_snapshot_returns_3():
+def test_unreadable_snapshot_returns_3(tmp_path):
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
-        code = plan.main(["plan.py", "envs/aliyun/cn-hangzhou/web-sg.yaml", "demos/web-sg-unsupported.json"])
+        code = plan.main(["plan.py", write_spec(tmp_path), "demos/web-sg-unsupported.json"])
     assert code == plan.EXIT_UNREADABLE
     assert "读取不完整" in out.getvalue()
     assert "source_group_id=sg-bp1appservers" in out.getvalue()
 
 
 # 11. 显式忽略之后才继续，并且结果里一直带着警告
-def test_unreadable_can_be_ignored_explicitly():
+def test_unreadable_can_be_ignored_explicitly(tmp_path):
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
         code = plan.main([
-            "plan.py", "envs/aliyun/cn-hangzhou/web-sg.yaml", "demos/web-sg-unsupported.json",
+            "plan.py", write_spec(tmp_path), "demos/web-sg-unsupported.json",
             "--ignore-unrepresentable",
         ])
     assert code == 0
@@ -194,7 +216,7 @@ def test_apply_converges_then_is_idempotent(tmp_path):
     cloud = tmp_path / "cloud.json"
     cloud.write_text(Path("current.json").read_text(encoding="utf-8"), encoding="utf-8")
     audit = tmp_path / "audit.jsonl"
-    base = ["apply.py", "--spec", "envs/aliyun/cn-hangzhou/web-sg.yaml", "--cloud", str(cloud), "--audit", str(audit)]
+    base = ["apply.py", "--spec", write_spec(tmp_path), "--cloud", str(cloud), "--audit", str(audit)]
 
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
@@ -215,7 +237,7 @@ def test_apply_partial_failure_then_converges(tmp_path):
     cloud = tmp_path / "cloud.json"
     cloud.write_text(Path("current.json").read_text(encoding="utf-8"), encoding="utf-8")
     audit = tmp_path / "audit.jsonl"
-    base = ["apply.py", "--spec", "envs/aliyun/cn-hangzhou/web-sg.yaml", "--cloud", str(cloud), "--audit", str(audit)]
+    base = ["apply.py", "--spec", write_spec(tmp_path), "--cloud", str(cloud), "--audit", str(audit)]
 
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
@@ -255,7 +277,7 @@ def test_apply_refuses_unreadable_cloud(tmp_path):
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
         code = apply.main([
-            "apply.py", "--spec", "envs/aliyun/cn-hangzhou/web-sg.yaml",
+            "apply.py", "--spec", write_spec(tmp_path),
             "--cloud", str(cloud), "--audit", str(tmp_path / "audit.jsonl"),
         ])
     assert code == 3
@@ -285,7 +307,7 @@ def test_apply_aborts_when_cloud_changed_under_it(tmp_path):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             code = apply.main([
-                "apply.py", "--spec", "envs/aliyun/cn-hangzhou/web-sg.yaml",
+                "apply.py", "--spec", write_spec(tmp_path),
                 "--cloud", str(cloud), "--audit", str(tmp_path / "audit.jsonl"),
             ])
     finally:
@@ -427,7 +449,9 @@ def test_service_target_detail():
 
     body = TestClient(app).get("/targets/aliyun/cn-hangzhou/web-sg").json()
     assert body["source"] == "snapshot"
-    assert body["risk"]["level"] == "低"
+    assert isinstance(body["changes"], list)
+    assert body["risk"]["level"] in {"低", "中", "高", "禁止合并"}
+    # 巡检读的是 current.json，和 envs/ 下的期望文件无关，所以这条是稳定的
     assert any(item["level"] == "禁止合并" for item in body["audit"])
 
 
@@ -466,6 +490,7 @@ def test_service_proposal_without_model(tmp_path):
     assert response.status_code == 200
     body = response.json()
     assert "443/443" in body["yaml"]
+    assert "peer: 203.0.113.0/24" in body["diff"]
     assert body["risk"]["level"] in {"低", "中", "高", "禁止合并"}
     assert body.get("pr") is None
 

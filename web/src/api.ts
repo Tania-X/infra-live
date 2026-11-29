@@ -48,9 +48,11 @@ export interface TargetDetail {
 export interface Proposal {
   intent: Record<string, unknown>;
   yaml: string;
+  diff: string;
   changes: Change[];
   risk: Risk;
   pr?: string | null;
+  pr_error?: string | null;
 }
 
 export interface ChatOut {
@@ -82,9 +84,9 @@ export const api = {
   health: () => request<{ status: string }>("/health"),
   targets: () => request<TargetSummary[]>("/targets"),
   target: (target: string) => request<TargetDetail>(`/targets/${target}`),
-  chat: (target: string, messages: Msg[]) =>
+  chat: (target: string, messages: Msg[], openPr = false) =>
     request<ChatOut>("/chat", {
       method: "POST",
-      body: JSON.stringify({ target, messages }),
+      body: JSON.stringify({ target, messages, open_pr: openPr }),
     }),
 };

@@ -14,6 +14,8 @@
 
 from __future__ import annotations
 
+import difflib
+import time
 from pathlib import Path
 
 import yaml
@@ -23,7 +25,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import chat, intent, llm, model, plan, propose, reader
+from . import chat, intent, llm, model, obs, plan, propose, reader
 from .api_models import (
     ChatOut,
     ChatRequest,
@@ -120,6 +122,14 @@ def _normalise_tool_args(arguments: dict) -> dict:
     return {"op": "remove", **{k: arguments[k] for k in keep if arguments.get(k)}}
 
 
+def _yaml_diff(before: str, after: str) -> str:
+    return "\n".join(
+        difflib.unified_diff(
+            before.splitlines(), after.splitlines(), fromfile="当前", tofile="提案", lineterm=""
+        )
+    )
+
+
 def _detail(spec: dict, observed: dict, target: str, source: str) -> dict:
     changes = model.diff(spec, observed)
     level, findings = plan.judge(changes)
@@ -194,6 +204,7 @@ def create_proposal(request: ProposalRequest) -> dict:
         "target": request.target,
         "intent": parsed,
         "yaml": model.dump(updated),
+        "diff": _yaml_diff(model.dump(spec), model.dump(updated)),
         "changes": changes,
         "risk": {"level": level, "findings": findings},
     }
@@ -238,18 +249,53 @@ def chat_endpoint(request: ChatRequest) -> dict:
         return {
             "intent": parsed,
             "yaml": model.dump(updated),
+            "diff": _yaml_diff(model.dump(spec), model.dump(updated)),
             "changes": changes,
             "risk": {"level": level, "findings": findings},
         }
 
+    started = time.perf_counter()
+    trace = obs.trace_id()
     try:
-        return chat.run(
+        result = chat.run(
             [message.model_dump() for message in request.messages],
             describe=describe,
             propose=apply_proposal,
         )
     except llm.MissingKey as exc:
         raise HTTPException(503, str(exc)) from None
+
+    # 只有显式要求时才开 PR：提案本身是草稿，PR 才是正式提交
+    proposal = result.get("proposal")
+    if request.open_pr and proposal:
+        last_user = next(
+            (m.content for m in reversed(request.messages) if m.role == "user"), "来自对话的提案"
+        )
+        try:
+            proposal["pr"] = propose.create_pull_request(
+                spec_path=str(_spec_path(provider, region, name)),
+                content=proposal["yaml"],
+                utterance=last_user,
+                parsed_intent=proposal["intent"],
+                level=proposal["risk"]["level"],
+            )
+        except RuntimeError as exc:
+            proposal["pr_error"] = str(exc)
+
+    obs.event(
+        "chat",
+        trace=trace,
+        target=request.target,
+        tools=result["tool_calls"],
+        turns=len(request.messages),
+        input_chars=sum(len(m.content) for m in request.messages),
+        has_proposal=proposal is not None,
+        risk=proposal["risk"]["level"] if proposal else None,
+        pr=proposal.get("pr") if proposal else None,
+        latency_ms=int((time.perf_counter() - started) * 1000),
+        **obs.chat_fields([m.model_dump() for m in request.messages], result["reply"]),
+    )
+    return result
 
 
 # 前端打包产物存在就直接托管：`infra-live serve` 一条命令就是完整应用。

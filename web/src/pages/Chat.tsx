@@ -13,6 +13,7 @@ export function ChatPage({ target }: { target: string }) {
   const [messages, setMessages] = useState<Bubble[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  const [openPr, setOpenPr] = useState(false);
   const bottom = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -34,7 +35,7 @@ export function ChatPage({ target }: { target: string }) {
     setBusy(true);
 
     try {
-      const result = await api.chat(target, history);
+      const result = await api.chat(target, history, openPr);
       setMessages((prev) => [
         ...prev,
         {
@@ -85,6 +86,14 @@ export function ChatPage({ target }: { target: string }) {
       </div>
 
       <div className="composer">
+        <label className="toggle" title="提案会先给你看；PR 才是正式提交，merge 仍由你在 GitHub 决定">
+          <input
+            type="checkbox"
+            checked={openPr}
+            onChange={(event) => setOpenPr(event.target.checked)}
+          />
+          出提案后直接开 PR
+        </label>
         <textarea
           value={input}
           placeholder="一句话描述你想改什么，或问现状"

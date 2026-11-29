@@ -113,6 +113,27 @@ export function RuleTable({ rules }: { rules: Rule[] }) {
   );
 }
 
+function diffClass(line: string): string {
+  if (line.startsWith("+++") || line.startsWith("---")) return "diff-head";
+  if (line.startsWith("@@")) return "diff-hunk";
+  if (line.startsWith("+")) return "diff-add";
+  if (line.startsWith("-")) return "diff-del";
+  return "diff-ctx";
+}
+
+export function DiffView({ diff }: { diff: string }) {
+  if (!diff) return <p className="muted">没有差异</p>;
+  return (
+    <pre className="diff">
+      {diff.split("\n").map((line, index) => (
+        <div key={index} className={diffClass(line)}>
+          {line || " "}
+        </div>
+      ))}
+    </pre>
+  );
+}
+
 export function ProposalCard({ proposal }: { proposal: Proposal }) {
   const [copied, setCopied] = useState(false);
 
@@ -130,13 +151,26 @@ export function ProposalCard({ proposal }: { proposal: Proposal }) {
         <span className="muted">未执行 · 要人来开 PR 并 merge</span>
       </div>
       <ChangeList changes={proposal.changes} />
+
+      <h4>文件差异</h4>
+      <DiffView diff={proposal.diff} />
+
       <details>
-        <summary>要写入的 YAML</summary>
+        <summary>要写入的完整 YAML</summary>
         <pre>{proposal.yaml}</pre>
       </details>
-      <button className="ghost" onClick={copy}>
-        {copied ? "已复制" : "复制 YAML"}
-      </button>
+
+      <div className="row">
+        <button className="ghost" onClick={copy}>
+          {copied ? "已复制" : "复制 YAML"}
+        </button>
+        {proposal.pr && (
+          <a className="pr" href={proposal.pr} target="_blank" rel="noreferrer">
+            已开 PR ↗
+          </a>
+        )}
+        {proposal.pr_error && <span className="error-inline">开 PR 失败：{proposal.pr_error}</span>}
+      </div>
     </div>
   );
 }
