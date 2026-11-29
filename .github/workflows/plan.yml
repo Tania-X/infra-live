@@ -1,8 +1,11 @@
 name: plan
 
-# 只在会影响 plan 结果的东西变了时跑
+# PR 上无条件跑：它是 main 的必过检查，不能因为"只改了文档"就缺席
 on:
   pull_request:
+  # main 上只在相关东西变了时跑，省时间
+  push:
+    branches: [main]
     paths: &paths
       - "envs/**"
       - "current.json"
@@ -10,10 +13,6 @@ on:
       - "tests.py"
       - "pyproject.toml"
       - ".github/workflows/plan.yml"
-  # main 上也要跑：合并之后代码变了，也得有人证明它还是绿的
-  push:
-    branches: [main]
-    paths: *paths
 
 # 这个 job 只需要读代码 + 写 PR 评论，不需要任何云凭证
 permissions:

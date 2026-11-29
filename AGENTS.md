@@ -40,10 +40,12 @@ cd web && npm install && npm run build
 
 ## Git
 
-- 改动前先 `git branch --show-current`。
-- 默认只提交到本地；用户明确说"推送"才 push。
+- **main 受保护：任何改动都走 PR，不直接 push main。** 保护规则是 PR 必走、
+  `plan` / `web` 两个检查必过、管理员也不例外。
+- 流程：`git switch -c feat/xxx` → commit → push 分支 → 开 PR → 检查绿 → merge。
 - 短命分支 `feat/*`、`fix/*`、`chore/*`；版本用 tag（`v0.4.0`）。
 - Conventional Commits，正文中文：`feat(scope): 一句话`。
+- 检查挂了就修分支，不要试图绕（main 也 force push 不上去）。
 
 ## PR checklist
 
