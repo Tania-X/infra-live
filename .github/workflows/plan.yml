@@ -3,13 +3,23 @@ name: plan
 # 只在会影响 plan 结果的东西变了时跑
 on:
   pull_request:
-    paths:
+    paths: &paths
       - "envs/**"
       - "current.json"
       - "model.py"
       - "plan.py"
       - "fmt.py"
+      - "intent.py"
+      - "propose.py"
+      - "apply.py"
+      - "reader.py"
+      - "requirements.txt"
+      - "tests.py"
       - ".github/workflows/plan.yml"
+  # main 上也要跑：合并之后代码变了，也得有人证明它还是绿的
+  push:
+    branches: [main]
+    paths: *paths
 
 # 这个 job 只需要读代码 + 写 PR 评论，不需要任何云凭证
 permissions:
@@ -72,7 +82,9 @@ jobs:
           echo "worst=$worst" >> "$GITHUB_OUTPUT"
           cat "$report" >> "$GITHUB_STEP_SUMMARY"
 
+      # 只有 PR 才有地方贴评论；push 到 main 时结果看 Actions 的 Summary
       - name: 贴到 PR 评论
+        if: github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh pr comment "${{ github.event.pull_request.number }}" --body-file /tmp/report.md
