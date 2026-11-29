@@ -311,6 +311,54 @@ def test_intent_rejects_semantic_errors():
         raise AssertionError(f"应该拒绝：{bad}")
 
 
+# 20. 阿里云返回的是大写 TCP / Accept，映射必须归一化
+class _FakePermission:
+    """假装是 SDK 的 permission 对象：属性和 to_map() 都有。"""
+
+    def __init__(self, **fields):
+        self.__dict__.update(fields)
+
+    def to_map(self):
+        return dict(self.__dict__)
+
+
+def test_aliyun_permission_normalises_case():
+    perm = _FakePermission(
+        ip_protocol="TCP", policy="Accept", port_range="22/22",
+        priority=1, source_cidr_ip="0.0.0.0/0", description="ssh",
+    )
+    mapped = reader._map_permission(perm, "ingress")
+    rule = mapped["rule"]
+    assert rule["protocol"] == "tcp"
+    assert rule["action"] == "accept"
+    assert rule["peer"] == "0.0.0.0/0"
+    assert rule["note"] == "ssh"
+
+
+# 21. 引用另一个安全组的规则：进 unsupported，绝不被兜底成 0.0.0.0/0
+def test_aliyun_group_reference_is_unsupported():
+    perm = _FakePermission(
+        ip_protocol="TCP", policy="Accept", port_range="5432/5432",
+        priority=1, source_group_id="sg-bp1appservers",
+    )
+    mapped = reader._map_permission(perm, "ingress")
+    assert "raw" in mapped
+    assert "安全组引用" in mapped["reason"]
+
+
+# 22. 目录即目标：路径解析
+def test_target_from_path():
+    assert reader.target_from_path("envs/aliyun/cn-hangzhou/web-sg.yaml") == (
+        "aliyun", "cn-hangzhou", "web-sg",
+    )
+    try:
+        reader.target_from_path("current.json")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("路径不合约定时应该报错")
+
+
 def main():
     tests = [value for name, value in sorted(globals().items())
              if name.startswith("test_")]

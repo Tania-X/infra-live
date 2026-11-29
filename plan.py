@@ -233,7 +233,20 @@ def main(argv: list[str]) -> int:
     current_path = args[1] if len(args) > 1 else "current.json"
 
     spec = model.parse_ruleset(yaml.safe_load(Path(spec_path).read_text(encoding="utf-8")))
-    observed = reader.read_fixture(current_path)
+
+    if "--live" in argv:
+        provider, region, name = reader.target_from_path(spec_path)
+        if provider != "aliyun":
+            raise SystemExit(f"还不支持 provider={provider}")
+        try:
+            observed = reader.read_aliyun(name, region)
+        except (RuntimeError, ValueError) as exc:
+            print(f"⛔ 读不到云端现状：{exc}")
+            print(f"退出码 {EXIT_UNREADABLE}")
+            return EXIT_UNREADABLE
+        current_path = f"aliyun:{region}/{name}（实时）"
+    else:
+        observed = reader.read_fixture(current_path)
 
     if observed["unsupported"] and not ignore:
         print("\n".join(unreadable_lines(observed)))
