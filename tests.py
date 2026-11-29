@@ -143,7 +143,7 @@ def test_propose_remove_by_port_group():
 def test_unreadable_snapshot_returns_3():
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
-        code = plan.main(["plan.py", "envs/web-sg.yaml", "demos/web-sg-unsupported.json"])
+        code = plan.main(["plan.py", "envs/aliyun/cn-hangzhou/web-sg.yaml", "demos/web-sg-unsupported.json"])
     assert code == plan.EXIT_UNREADABLE
     assert "读取不完整" in out.getvalue()
     assert "source_group_id=sg-bp1appservers" in out.getvalue()
@@ -154,7 +154,7 @@ def test_unreadable_can_be_ignored_explicitly():
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
         code = plan.main([
-            "plan.py", "envs/web-sg.yaml", "demos/web-sg-unsupported.json",
+            "plan.py", "envs/aliyun/cn-hangzhou/web-sg.yaml", "demos/web-sg-unsupported.json",
             "--ignore-unrepresentable",
         ])
     assert code == 0
@@ -187,7 +187,7 @@ def test_apply_converges_then_is_idempotent(tmp_path):
     cloud = tmp_path / "cloud.json"
     cloud.write_text(Path("current.json").read_text(encoding="utf-8"), encoding="utf-8")
     audit = tmp_path / "audit.jsonl"
-    base = ["apply.py", "--spec", "envs/web-sg.yaml", "--cloud", str(cloud), "--audit", str(audit)]
+    base = ["apply.py", "--spec", "envs/aliyun/cn-hangzhou/web-sg.yaml", "--cloud", str(cloud), "--audit", str(audit)]
 
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
@@ -208,7 +208,7 @@ def test_apply_partial_failure_then_converges(tmp_path):
     cloud = tmp_path / "cloud.json"
     cloud.write_text(Path("current.json").read_text(encoding="utf-8"), encoding="utf-8")
     audit = tmp_path / "audit.jsonl"
-    base = ["apply.py", "--spec", "envs/web-sg.yaml", "--cloud", str(cloud), "--audit", str(audit)]
+    base = ["apply.py", "--spec", "envs/aliyun/cn-hangzhou/web-sg.yaml", "--cloud", str(cloud), "--audit", str(audit)]
 
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
@@ -248,7 +248,7 @@ def test_apply_refuses_unreadable_cloud(tmp_path):
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
         code = apply.main([
-            "apply.py", "--spec", "envs/web-sg.yaml",
+            "apply.py", "--spec", "envs/aliyun/cn-hangzhou/web-sg.yaml",
             "--cloud", str(cloud), "--audit", str(tmp_path / "audit.jsonl"),
         ])
     assert code == 3

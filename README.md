@@ -25,7 +25,7 @@ python3 -m venv .venv && .venv/bin/pip install pyyaml
 
 | 文件 | 是什么 |
 |---|---|
-| `envs/*.yaml` | 期望状态。人写的、Git 存的、以后 AI 也只写这个 |
+| `envs/<provider>/<region>/<name>.yaml` | 期望状态。路径就是目标 |
 | `demos/*.yaml` | 反面样例，**CI 不检查**——故意写坏的样本不该让每次 PR 都变红 |
 | `current.json` | 云端现状。用一份快照假装，还不真连云 |
 | `reader.py` | 读取现状；读不懂的规则单独报告，不猜 |
@@ -36,6 +36,21 @@ python3 -m venv .venv && .venv/bin/pip install pyyaml
 | `github_pr.py` | 建分支 / 写文件 / 开 PR，只碰这一个文件 |
 | `fmt.py` | 把 YAML 写成规范形 |
 | `tests.py` | 7 条行为测试，不依赖 pytest |
+
+## 目录即目标
+
+```
+envs/
+  aliyun/
+    cn-hangzhou/
+      web-sg.yaml        # 阿里云 cn-hangzhou 下、名为 web-sg 的安全组
+```
+
+路径说明"改的是哪个对象"，YAML 里只写期望状态（kind + rules）。
+
+**云上的 ID 不进 Git。** 适配层用 `(provider, region, name)` 去解析目标；解析不到、或者重名有歧义，就报错——和"读不懂的规则"同一个原则：不猜。
+
+以后接 docker 就是 `envs/docker/local/web-net.yaml`，管道一行不用改。
 
 ## 一条规则长什么样
 
@@ -102,10 +117,10 @@ export GITHUB_TOKEN=... GITHUB_REPO=Tania-X/infra-live GITHUB_BASE=v0
 
 ```bash
 cp current.json demos/cloud.json       # 「云」现在是一个 JSON 文件
-.venv/bin/python apply.py --spec envs/web-sg.yaml --cloud demos/cloud.json
+.venv/bin/python apply.py --spec envs/aliyun/cn-hangzhou/web-sg.yaml --cloud demos/cloud.json
 # ✓ 已执行 2 条变更，读回校验：无差异
 
-.venv/bin/python apply.py --spec envs/web-sg.yaml --cloud demos/cloud.json
+.venv/bin/python apply.py --spec envs/aliyun/cn-hangzhou/web-sg.yaml --cloud demos/cloud.json
 # 已收敛：没有差异（幂等）
 
 .venv/bin/python apply.py ... --fail-after 1
@@ -133,7 +148,7 @@ cp current.json demos/cloud.json       # 「云」现在是一个 JSON 文件
 plan 看到 `unsupported` 非空，**直接退出码 3，不给结论**：
 
 ```bash
-.venv/bin/python plan.py envs/web-sg.yaml demos/web-sg-unsupported.json
+.venv/bin/python plan.py envs/aliyun/cn-hangzhou/web-sg.yaml demos/web-sg-unsupported.json
 # ⛔ 读取不完整：有 1 条规则无法表达
 #   · direction=ingress protocol=tcp ports=5432/5432 source_group_id=sg-bp1appservers
 # 退出码 3

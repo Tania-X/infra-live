@@ -12,7 +12,7 @@
 用法：
     python propose.py "把 443 只允许 203.0.113.0/24 访问"    # 调模型
     python propose.py --intent intent.json                   # 不调模型，直接套用
-    python propose.py "..." --write                          # 写回 envs/web-sg.yaml
+    python propose.py "..." --write                          # 写回 envs/aliyun/cn-hangzhou/web-sg.yaml
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ import github_pr
 import model
 import plan
 
-DEFAULT_SPEC = "envs/web-sg.yaml"
+DEFAULT_SPEC = "envs/aliyun/cn-hangzhou/web-sg.yaml"
 DEFAULT_CURRENT = "current.json"
 
 # 模型必须输出这个形状。op=set 表示"这个端口组的规则应该是这样"，

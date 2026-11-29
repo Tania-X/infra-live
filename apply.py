@@ -12,7 +12,7 @@
 4. **收敛校验**：执行完再读一次，diff 必须为空才算成功
 
 用法：
-    python apply.py --spec envs/web-sg.yaml --cloud demos/cloud.json
+    python apply.py --spec envs/aliyun/cn-hangzhou/web-sg.yaml --cloud demos/cloud.json
     python apply.py ... --fail-after 1        # 故意在第 1 步之后失败（演示用）
 """
 
@@ -84,7 +84,7 @@ def audit(path: Path, entry: dict) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="apply", description="把期望状态落到「云」上")
-    parser.add_argument("--spec", default="envs/web-sg.yaml", help="期望状态 YAML")
+    parser.add_argument("--spec", default="envs/aliyun/cn-hangzhou/web-sg.yaml", help="期望状态 YAML")
     parser.add_argument("--cloud", default="demos/cloud.json", help="云端状态（现在是 JSON 文件）")
     parser.add_argument("--audit", default=DEFAULT_AUDIT, help="审计日志路径")
     parser.add_argument(

@@ -10,7 +10,7 @@
 这个文件只做两件事：判风险、打印。比对和归一化都在 model.py。
 
 用法：
-    python plan.py                          # 默认 envs/web-sg.yaml
+    python plan.py                          # 默认 envs/aliyun/cn-hangzhou/web-sg.yaml
     python plan.py envs/web-sg-redis.yaml   # 反面样例，返回 2
 """
 
@@ -229,7 +229,7 @@ def unreadable_lines(observed: dict) -> list[str]:
 def main(argv: list[str]) -> int:
     ignore = "--ignore-unrepresentable" in argv
     args = [a for a in argv[1:] if not a.startswith("--")]
-    spec_path = args[0] if len(args) > 0 else "envs/web-sg.yaml"
+    spec_path = args[0] if len(args) > 0 else "envs/aliyun/cn-hangzhou/web-sg.yaml"
     current_path = args[1] if len(args) > 1 else "current.json"
 
     spec = model.parse_ruleset(yaml.safe_load(Path(spec_path).read_text(encoding="utf-8")))

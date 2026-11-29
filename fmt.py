@@ -22,7 +22,7 @@ def main(argv: list[str]) -> int:
     check = "--check" in argv
     paths = [Path(p) for p in argv[1:] if not p.startswith("--")]
     if not paths:
-        paths = sorted(Path("envs").glob("*.yaml"))
+        paths = sorted(Path("envs").rglob("*.yaml"))
 
     dirty: list[Path] = []
     for path in paths:
