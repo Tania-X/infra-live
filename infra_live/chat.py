@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 from typing import Callable
 
-from . import llm, tracing
+from . import llm, telemetry, tracing
 
 MAX_ROUNDS = 4
 
@@ -116,7 +116,9 @@ def run(
             name = call["function"]["name"]
             arguments = json.loads(call["function"].get("arguments") or "{}")
             used.append(name)
-            with tracing.tool(f"tool.{name}", input=arguments) as span:
+            with telemetry.span(
+                f"tool.{name}", kind="tool", input=arguments
+            ) as local, tracing.tool(f"tool.{name}", input=arguments) as span:
                 try:
                     if name == "describe_target":
                         result = describe()
@@ -126,10 +128,12 @@ def run(
                     else:
                         raise ValueError(f"没有这个工具：{name}")
                     content = json.dumps(result, ensure_ascii=False)
+                    local.set(output=result)
                     span.update(output=result)
                 except ValueError as exc:
                     # 交给模型自己纠正，不要在这里中断对话
                     content = json.dumps({"error": str(exc)}, ensure_ascii=False)
+                    local.set(output={"error": str(exc)}, level="WARNING")
                     span.update(output={"error": str(exc)}, level="WARNING")
             conversation.append(
                 {"role": "tool", "tool_call_id": call["id"], "content": content}

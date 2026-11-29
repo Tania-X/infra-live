@@ -26,9 +26,12 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import chat, intent, llm, model, obs, plan, propose, reader, tracing
+from . import chat, intent, llm, model, obs, plan, propose, reader, telemetry, tracing
 from .api_models import (
     Governance,
+    SpanOut,
+    TraceDetail,
+    TraceSummary,
     ReconcileEvent,
     ChatOut,
     ChatRequest,
@@ -261,22 +264,28 @@ def chat_endpoint(request: ChatRequest) -> dict:
     started = time.perf_counter()
     trace = obs.trace_id()
 
-    with tracing.trace(
+    messages = [message.model_dump() for message in request.messages]
+
+    with telemetry.trace(request.target, messages) as local, tracing.trace(
         "chat",
-        input=[message.model_dump() for message in request.messages],
+        input=messages,
         metadata={"target": request.target, "trace": trace},
     ) as span:
         try:
-            result = chat.run(
-                [message.model_dump() for message in request.messages],
-                describe=describe,
-                propose=apply_proposal,
-            )
+            result = chat.run(messages, describe=describe, propose=apply_proposal)
         except llm.MissingKey as exc:
+            local.error = str(exc)
             span.update(level="ERROR", status_message=str(exc))
             raise HTTPException(503, str(exc)) from None
+
+        proposal = result.get("proposal")
+        local.reply = result["reply"]
+        local.tools = result["tool_calls"]
+        local.has_proposal = proposal is not None
+        local.risk = proposal["risk"]["level"] if proposal else None
         span.update(output={"reply": result["reply"], "tools": result["tool_calls"]})
         result["trace_url"] = tracing.current_trace_url()
+        result["trace_id"] = local.id
 
     tracing.flush()
 
@@ -313,6 +322,19 @@ def chat_endpoint(request: ChatRequest) -> dict:
     return result
 
 
+
+
+@app.get("/traces", response_model=list[TraceSummary])
+def traces(limit: int = 20) -> list[dict]:
+    return telemetry.recent_traces(limit)
+
+
+@app.get("/traces/{trace_id}", response_model=TraceDetail, responses=ERROR_RESPONSES)
+def trace_detail(trace_id: str) -> dict:
+    record = telemetry.get_trace(trace_id)
+    if not record:
+        raise HTTPException(404, "没有这条 trace")
+    return record
 
 
 def _ledger_events(limit: int = 200) -> list[dict]:

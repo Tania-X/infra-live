@@ -164,6 +164,19 @@
 - `tool_calls` 是这次用到的工具名，按顺序：`describe_target` / `propose_change`
 - 模型提出变更时，`proposal` 里是和 `POST /proposals` 同构的提案；仍需要人来开 PR
 
+### 追踪
+
+每次对话都会在本地 SQLite 留一条 trace，响应里带 `trace_id`：
+
+```json
+{ "reply": "...", "tool_calls": ["describe_target"], "proposal": null, "trace_id": "d8069391b9c64eba" }
+```
+
+| 接口 | 作用 |
+|---|---|
+| `GET /traces?limit=20` | 最近的 trace（目标、工具、耗时、风险） |
+| `GET /traces/{trace_id}` | 某条 trace 的 span 树（generation / tool） |
+
 模型只有两个工具，**没有 apply**。它想改云，唯一出路是让人类 merge 一个 PR。
 
 ## 前端类型

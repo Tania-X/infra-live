@@ -59,6 +59,7 @@ export interface ChatOut {
   reply: string;
   tool_calls: string[];
   proposal: Proposal | null;
+  trace_id?: string | null;
   trace_url?: string | null;
 }
 
@@ -84,6 +85,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export const api = {
   health: () => request<{ status: string }>("/health"),
   governance: () => request<Governance>("/governance"),
+  traces: (limit = 20) => request<TraceSummary[]>(`/traces?limit=${limit}`),
+  trace: (id: string) => request<TraceDetail>(`/traces/${id}`),
   targets: () => request<TargetSummary[]>("/targets"),
   target: (target: string) => request<TargetDetail>(`/targets/${target}`),
   chat: (target: string, messages: Msg[], openPr = false) =>
@@ -117,4 +120,35 @@ export interface GovernanceTarget {
 export interface Governance {
   targets: GovernanceTarget[];
   recent: ReconcileEvent[];
+}
+
+
+export interface SpanOut {
+  id: number;
+  name: string;
+  type: string;
+  model: string | null;
+  input: unknown;
+  output: unknown;
+  usage: { input?: number; output?: number } | null;
+  level: string | null;
+  latency_ms: number;
+  at: string;
+}
+
+export interface TraceSummary {
+  id: string;
+  at: string;
+  target: string | null;
+  input_preview: string | null;
+  reply_preview: string | null;
+  tools: string[];
+  risk: string | null;
+  has_proposal: boolean;
+  latency_ms: number;
+  error: string | null;
+}
+
+export interface TraceDetail extends TraceSummary {
+  spans: SpanOut[];
 }

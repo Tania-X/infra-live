@@ -11,7 +11,7 @@ import os
 import urllib.error
 import urllib.request
 
-from . import tracing
+from . import telemetry, tracing
 
 API = "https://api.deepseek.com/chat/completions"
 DEFAULT_MODEL = "deepseek-chat"
@@ -48,7 +48,9 @@ def complete(
         data=json.dumps(payload).encode(),
         headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}"},
     )
-    with tracing.generation(
+    with telemetry.span(
+        "llm.complete", kind="generation", model=payload["model"], input=messages
+    ) as local, tracing.generation(
         "llm.complete", model=payload["model"], input=messages
     ) as span:
         try:
@@ -61,11 +63,11 @@ def complete(
 
         message = body["choices"][0]["message"]
         usage = body.get("usage") or {}
-        span.update(
-            output=message.get("content") or message.get("tool_calls"),
-            usage_details={
-                "input": usage.get("prompt_tokens"),
-                "output": usage.get("completion_tokens"),
-            },
-        )
+        token_usage = {
+            "input": usage.get("prompt_tokens") or 0,
+            "output": usage.get("completion_tokens") or 0,
+        }
+        output = message.get("content") or message.get("tool_calls")
+        local.set(output=output, usage=token_usage)
+        span.update(output=output, usage_details=token_usage)
         return body

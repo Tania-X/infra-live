@@ -121,6 +121,7 @@ class ChatOut(BaseModel):
     reply: str
     tool_calls: list[str] = Field(description="这次用到的工具名，按顺序")
     proposal: ProposalOut | None = None
+    trace_id: str | None = Field(default=None, description="本地 trace id，可在 /traces 里看")
     trace_url: str | None = Field(default=None, description="配了 Langfuse 时给出 trace 链接")
 
 
@@ -166,3 +167,33 @@ class GovernanceTarget(BaseModel):
 class Governance(BaseModel):
     targets: list[GovernanceTarget]
     recent: list[ReconcileEvent]
+
+
+class SpanOut(BaseModel):
+    id: int
+    name: str
+    type: str = Field(description="generation / tool / span")
+    model: str | None = None
+    input: object | None = None
+    output: object | None = None
+    usage: dict | None = None
+    level: str | None = None
+    latency_ms: int
+    at: str
+
+
+class TraceSummary(BaseModel):
+    id: str
+    at: str
+    target: str | None = None
+    input_preview: str | None = None
+    reply_preview: str | None = None
+    tools: list[str]
+    risk: str | None = None
+    has_proposal: bool
+    latency_ms: int
+    error: str | None = None
+
+
+class TraceDetail(TraceSummary):
+    spans: list[SpanOut]

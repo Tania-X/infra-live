@@ -9,6 +9,7 @@
 import contextlib
 import importlib.util
 import json
+import os
 import inspect
 import io
 import tempfile
@@ -18,7 +19,7 @@ import yaml
 
 from datetime import datetime, timezone
 
-from infra_live import apply, audit, chat, intent, llm, model, plan, propose, reader, reconcile
+from infra_live import apply, audit, chat, intent, llm, model, plan, propose, reader, reconcile, telemetry
 
 
 def write_spec(tmp_path: Path, rules: list[dict] | None = None) -> str:
@@ -626,11 +627,12 @@ def test_openapi_has_response_schemas():
     schema = app.openapi()
     assert set(schema["paths"]) == {
         "/health", "/targets", "/targets/{provider}/{region}/{name}",
-        "/proposals", "/chat", "/governance",
+        "/proposals", "/chat", "/governance", "/traces", "/traces/{trace_id}",
     }
     names = set(schema["components"]["schemas"])
     for required in (
-        "TargetDetail", "ProposalResponse", "ChatOut", "RuleOut", "AddChange", "Governance",
+        "TargetDetail", "ProposalResponse", "ChatOut", "RuleOut", "AddChange",
+        "Governance", "TraceDetail", "SpanOut",
     ):
         assert required in names
 
@@ -778,7 +780,76 @@ def test_governance_endpoint():
     assert set(first["drift"]) == {"add", "remove", "modify", "reorder"}
 
 
+# 42. 追踪：trace + span 落 SQLite，能按 trace 查回来
+def test_telemetry_persists_trace_and_spans(tmp_path):
+    import os
+
+    old = os.environ.get("INFRA_LIVE_TRACES")
+    os.environ["INFRA_LIVE_TRACES"] = str(tmp_path / "traces.db")
+    try:
+        with telemetry.trace("aliyun/x/y", [{"role": "user", "content": "hi"}]) as trace:
+            trace.reply = "好的"
+            trace.tools = ["describe_target"]
+            trace.risk = "低"
+            with telemetry.span(
+                "llm.complete", kind="generation", model="fake", input={"q": "hi"}
+            ) as span:
+                span.set(output="好的", usage={"input": 5, "output": 2})
+
+        rows = telemetry.recent_traces()
+        assert rows and rows[0]["target"] == "aliyun/x/y"
+        assert rows[0]["tools"] == ["describe_target"]
+
+        detail = telemetry.get_trace(rows[0]["id"])
+        assert detail is not None
+        assert detail["reply_preview"] == "好的"
+        assert detail["spans"][0]["name"] == "llm.complete"
+        assert detail["spans"][0]["usage"] == {"input": 5, "output": 2}
+        assert detail["spans"][0]["latency_ms"] >= 0
+    finally:
+        if old is None:
+            os.environ.pop("INFRA_LIVE_TRACES", None)
+        else:
+            os.environ["INFRA_LIVE_TRACES"] = old
+
+
+# 43. 追踪：一次 /chat 会留下一条 trace，并把 id 返回给前端
+def test_chat_records_trace(tmp_path):
+    import os
+
+    from fastapi.testclient import TestClient
+    from infra_live.service import app
+
+    old = os.environ.get("INFRA_LIVE_TRACES")
+    os.environ["INFRA_LIVE_TRACES"] = str(tmp_path / "traces.db")
+    original = llm.complete
+    llm.complete = lambda messages, **kwargs: {
+        "choices": [{"message": {"role": "assistant", "content": "好的"}}]
+    }
+    try:
+        body = TestClient(app).post(
+            "/chat",
+            json={
+                "target": "aliyun/cn-hangzhou/web-sg",
+                "messages": [{"role": "user", "content": "hi"}],
+            },
+        ).json()
+        assert body["trace_id"]
+        rows = telemetry.recent_traces()
+        assert rows[0]["target"] == "aliyun/cn-hangzhou/web-sg"
+        assert rows[0]["reply_preview"] == "好的"
+    finally:
+        llm.complete = original
+        if old is None:
+            os.environ.pop("INFRA_LIVE_TRACES", None)
+        else:
+            os.environ["INFRA_LIVE_TRACES"] = old
+
+
 def main():
+    # 测试不要写进本地的 .audit/traces.db：给整轮跑一个临时库
+    os.environ.setdefault("INFRA_LIVE_TRACES", str(Path(tempfile.mkdtemp()) / "traces.db"))
+
     tests = [value for name, value in sorted(globals().items())
              if name.startswith("test_")]
     for test in tests:

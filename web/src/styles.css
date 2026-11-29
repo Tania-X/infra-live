@@ -253,3 +253,12 @@ h4 { font-size: 12px; color: var(--muted); margin: 14px 0 6px; font-weight: 500;
 .events li:last-child { border-bottom: none; }
 
 .trace { display: inline-block; margin-top: 10px; font-size: 12px; }
+
+
+.clickable { cursor: pointer; }
+.clickable:hover { background: var(--panel-2); }
+.err { color: var(--blocked); }
+.spans li { display: block; border-bottom: 1px dashed var(--line); padding: 8px 0; }
+.spans li:last-child { border-bottom: none; }
+.spans .tag { margin-right: 8px; }
+.spans .mono { margin-right: 10px; }

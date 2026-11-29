@@ -262,40 +262,37 @@ INFRA_LIVE_LOG_CONTENT=1 infra-live serve    # 内容和回复都会截断到 20
 
 以后接 OTLP（你已经有一台跑 Jaeger 的机器）只需要换 `obs.event` 的出口，调用点不用动。
 
-## 追踪（Langfuse）
+## 观测：本地 trace 库
 
-服务内嵌 Langfuse：**一次对话 = 一条 trace**，挂上每次模型调用和每次工具调用。
+![观测](docs/screenshot-observability.png)
 
-先在本地起一个 Langfuse（自带 6 个容器，v3）：
-
-```bash
-docker compose -f deploy/langfuse.yaml up -d     # 打开 http://localhost:3000
-```
-
-再让服务指过去：
-
-```bash
-pip install -e ".[observability]"
-export LANGFUSE_PUBLIC_KEY=pk-lf-local LANGFUSE_SECRET_KEY=sk-lf-local
-export LANGFUSE_HOST=http://localhost:3000
-infra-live serve
-```
+每次对话一条 trace，落 **SQLite**（`.audit/traces.db`），页面上直接看：
 
 | 层 | 记什么 |
 |---|---|
-| trace | 输入消息、target、最终回复、工具序列 |
+| trace | 目标、输入、回复、工具序列、风险、总耗时、错误 |
 | generation | 模型、输入、输出、token 用量、耗时 |
 | tool | 工具名、入参、返回（或错误） |
 
-配好之后，对话气泡下面会多一个「在 Langfuse 里看这次调用 ↗」。
+为什么不用 Langfuse 自托管：它背后是 ClickHouse + MinIO + Redis + Postgres，一套几个 G 内存，对"演示可观测性"太重。这里只保留真正有用的部分，一个 SQLite 文件就够。
 
-**没配置时完全静默**：所有函数都是 no-op，离线、CI、测试都不受影响。
+```bash
+curl localhost:8000/traces            # 最近的 trace
+curl localhost:8000/traces/<id>       # 某一条的 span 树
+```
 
-**注意**：trace 里有用户原话和安全组信息。用云版 Langfuse 等于把这些发到第三方，建议自托管——`LANGFUSE_HOST` 指向自己的实例，数据不出内网。这条和 `.audit/` 的日志策略一致：内容默认不落盘，追踪是显式打开的。
+### Langfuse 仍然可选
 
-不用 Jaeger / 裸 OTLP，直接走 Langfuse 官方 SDK——SDK 内部把 span 转成 OTLP，发到 Langfuse 的 `/api/public/otel/v1/traces`。
+如果以后要接标准 LLM 观测平台，`tracing.py` 会通过官方 SDK 把同一棵树再发一份到 Langfuse——**不配置就完全静默**。
 
-**验证到哪一步了**：用一个假收集器接住过真实的 OTLP 报文，确认根 span `chat`、子 span `llm.complete`（generation）、模型名、输入输出、`usage_details`、`metadata.target` 都在。完整 UI 回环需要把上面那套 Langfuse 拉起来才看得到，本地受网络限制没跑。
+```bash
+pip install -e ".[observability]"
+export LANGFUSE_PUBLIC_KEY=... LANGFUSE_SECRET_KEY=... LANGFUSE_HOST=http://localhost:3000
+```
+
+想本地跑 Langfuse 的话，`deploy/langfuse.yaml` 是 v3 全套（6 个容器，内存几个 G），首次启动会自动建好项目并固定 API key（`pk-lf-local` / `sk-lf-local`）。**这属于可选演示，不是默认路径。**
+
+已经用假收集器验证过 SDK 发出的 OTLP 报文：根 span `chat`、子 span `llm.complete`（generation）、模型名、输入输出、usage、metadata.target 都在。
 
 ## 部署
 

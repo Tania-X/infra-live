@@ -10,6 +10,7 @@ export default defineConfig({
     proxy: {
       "/health": API,
       "/governance": API,
+      "/traces": API,
       "/targets": API,
       "/chat": API,
       "/proposals": API,
