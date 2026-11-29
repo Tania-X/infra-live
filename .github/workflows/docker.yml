@@ -1,0 +1,48 @@
+name: docker
+
+# 只在会影响镜像的东西变了时跑
+on:
+  pull_request:
+    paths: &paths
+      - "Dockerfile"
+      - "compose.yaml"
+      - ".dockerignore"
+      - "pyproject.toml"
+      - "infra_live/**"
+      - "envs/**"
+      - ".github/workflows/docker.yml"
+  push:
+    branches: [main]
+    paths: *paths
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 构建镜像
+        run: docker build -t infra-live:ci .
+
+      - name: 镜像里跑 plan
+        run: docker run --rm infra-live:ci plan
+
+      - name: 镜像里跑 fmt --check
+        run: docker run --rm infra-live:ci fmt --check
+
+      # 演示快照里 22 对全网，所以 audit 本来就该返回 2。
+      # 这里断言的是"镜像里的判定和本地一致"，不是"必须为 0"。
+      - name: 镜像里跑 audit（预期退出码 2）
+        shell: bash
+        run: |
+          set +e
+          docker run --rm infra-live:ci audit --current current.json
+          code=$?
+          echo "audit 退出码：$code"
+          if [ "$code" != "2" ]; then
+            echo "::error::期望 audit 返回 2（演示快照里有对全网开放的 22），实际 $code"
+            exit 1
+          fi
+
+      - name: compose 配置有效
+        run: docker compose config -q
