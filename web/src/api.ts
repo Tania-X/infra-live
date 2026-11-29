@@ -59,6 +59,7 @@ export interface ChatOut {
   reply: string;
   tool_calls: string[];
   proposal: Proposal | null;
+  trace_url?: string | null;
 }
 
 export interface Msg {
@@ -82,6 +83,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   health: () => request<{ status: string }>("/health"),
+  governance: () => request<Governance>("/governance"),
   targets: () => request<TargetSummary[]>("/targets"),
   target: (target: string) => request<TargetDetail>(`/targets/${target}`),
   chat: (target: string, messages: Msg[], openPr = false) =>
@@ -90,3 +92,29 @@ export const api = {
       body: JSON.stringify({ target, messages, open_pr: openPr }),
     }),
 };
+
+
+export interface ReconcileEvent {
+  at: string;
+  target: string;
+  spec?: string | null;
+  policy?: string | null;
+  decision: string;
+  drift?: Record<string, number> | null;
+  risk?: string | null;
+  result?: string | null;
+  applied?: number | null;
+}
+
+export interface GovernanceTarget {
+  target: string;
+  drift: Record<string, number>;
+  risk: Level;
+  converged: boolean;
+  last: ReconcileEvent | null;
+}
+
+export interface Governance {
+  targets: GovernanceTarget[];
+  recent: ReconcileEvent[];
+}

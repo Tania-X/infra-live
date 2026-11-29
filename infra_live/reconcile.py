@@ -81,41 +81,45 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--spec", default=DEFAULT_SPEC)
     parser.add_argument("--cloud", default=DEFAULT_CLOUD)
     parser.add_argument("--live", action="store_true", help="读真实云端（只支持 notify）")
+    parser.add_argument("--all", action="store_true", help="扫一遍 envs/，逐目标对账")
     parser.add_argument("--policy", choices=("notify", "heal"), default="notify")
     parser.add_argument("--max-per-hour", type=int, default=6, help="heal 每小时上限")
     parser.add_argument("--ledger", default=DEFAULT_LEDGER)
     return parser
 
 
-def main(argv: list[str]) -> int:
-    args = build_parser().parse_args(argv[1:])
+def _read_target(args, spec_path: Path) -> tuple[dict, str, bool]:
+    """返回 (observed, 数据来源标签, 是否实时)。"""
+    if args.live:
+        provider, region, name = reader.target_from_path(spec_path)
+        if provider != "aliyun":
+            raise ValueError(f"live 还不支持 provider={provider}")
+        return reader.read_aliyun(name, region), f"aliyun/{region}/{name}", True
+    return reader.read_fixture(args.cloud), args.cloud, False
+
+
+def check(
+    spec: dict,
+    observed: dict,
+    target: str,
+    *,
+    args: argparse.Namespace,
+    spec_path: Path,
+    live: bool,
+    cloud: str,
+) -> tuple[int, str]:
+    """对一个目标做一次对账。返回 (退出码, 一行摘要)。
+
+    `target` 是环境目标（aliyun/cn-hangzhou/web-sg），`cloud` 是这次读的数据源。
+    """
     started = time.perf_counter()
     ledger = Path(args.ledger)
-
-    spec = model.parse_ruleset(
-        yaml.safe_load(Path(args.spec).read_text(encoding="utf-8"))
-    )
-
-    if args.live:
-        provider, region, name = reader.target_from_path(args.spec)
-        if provider != "aliyun":
-            print(f"⛔ live 还不支持 provider={provider}")
-            return EXIT_UNREADABLE
-        try:
-            observed = reader.read_aliyun(name, region)
-        except (RuntimeError, ValueError) as exc:
-            print(f"⛔ 读不到云端：{exc}")
-            return EXIT_UNREADABLE
-        target = f"aliyun:{region}/{name}"
-    else:
-        observed = reader.read_fixture(args.cloud)
-        target = args.cloud
-
     entry: dict = {
         "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "event": "reconcile",
         "target": target,
-        "spec": args.spec,
+        "cloud": cloud,
+        "spec": str(spec_path),
         "policy": args.policy,
     }
 
@@ -126,21 +130,19 @@ def main(argv: list[str]) -> int:
         with ledger.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
-    # 读不全就停：带着缺口的"漂移"是假漂移
     if observed["unsupported"]:
         print("\n".join(plan.unreadable_lines(observed)))
         record(decision="refuse-unreadable", unsupported=len(observed["unsupported"]))
-        return EXIT_UNREADABLE
+        return EXIT_UNREADABLE, "读取不完整"
 
     changes = model.diff(spec, observed)
     level, findings = plan.judge(changes)
-
-    print(f"对账：{target}（{'实时' if args.live else '快照'}）")
+    print(f"对账：{target}（来源：{cloud}）")
 
     if not changes:
         print("✓ 已收敛，和 Git 一致")
         record(decision="converged", drift={}, risk=level)
-        return EXIT_CONVERGED
+        return EXIT_CONVERGED, "一致"
 
     counts = _counts(changes)
     print(f"漂移：{_summary(counts)}")
@@ -149,12 +151,12 @@ def main(argv: list[str]) -> int:
     if args.policy == "notify":
         print("策略：notify —— 只报告，不动手")
         record(decision="report", drift=counts, risk=level)
-        return EXIT_DRIFT
+        return EXIT_DRIFT, f"漂移 {sum(counts.values())} 处"
 
-    if args.live:
+    if live:
         print("策略：heal —— 但真实云端还不支持写入，这次不动")
         record(decision="refuse-live-heal", drift=counts, risk=level)
-        return EXIT_HEAL_FAILED
+        return EXIT_HEAL_FAILED, "真实云端不支持自愈"
 
     if level == "禁止合并":
         print("策略：heal —— 但存在禁止项，拒绝执行")
@@ -162,12 +164,12 @@ def main(argv: list[str]) -> int:
             if finding.startswith("[禁止合并]"):
                 print(f"  · {finding}")
         record(decision="refuse-blocked", drift=counts, risk=level)
-        return EXIT_BLOCKED
+        return EXIT_BLOCKED, "禁止项，拒绝自愈"
 
     if _heals_last_hour(ledger) >= args.max_per_hour:
         print(f"策略：heal —— 但一小时内的自愈次数已达上限 {args.max_per_hour}，降级为只报告")
         record(decision="throttled", drift=counts, risk=level)
-        return EXIT_DRIFT
+        return EXIT_DRIFT, "超频，降级为报告"
 
     print("策略：heal —— 拉回 Git 的期望状态")
     outcome = apply.converge(spec, observed, Path(args.cloud))
@@ -175,28 +177,74 @@ def main(argv: list[str]) -> int:
     if outcome["result"] == "applied":
         print(f"✓ 已执行 {outcome['applied']} 条变更，读回校验：无差异")
         record(decision="heal", drift=counts, risk=level, result="applied", applied=outcome["applied"])
-        return EXIT_CONVERGED
+        return EXIT_CONVERGED, f"已自愈 {outcome['applied']} 条"
 
     if outcome["result"] == "partial-failure":
         print(f"✗ 执行到第 {outcome['applied'] + 1} 条失败：{outcome['error']}")
         record(
-            decision="heal",
-            drift=counts,
-            risk=level,
-            result="partial-failure",
-            applied=outcome["applied"],
-            error=outcome["error"],
+            decision="heal", drift=counts, risk=level,
+            result="partial-failure", applied=outcome["applied"], error=outcome["error"],
         )
-        return EXIT_HEAL_FAILED
+        return EXIT_HEAL_FAILED, "自愈半失败"
 
     if outcome["result"] == "not-converged":
         print(f"✗ 执行完毕但未收敛，还剩 {outcome['leftover']} 处差异")
         record(decision="heal", drift=counts, risk=level, result="not-converged")
-        return EXIT_NOT_CONVERGED
+        return EXIT_NOT_CONVERGED, "自愈后未收敛"
 
     print("⚠ 云端在读取之后被改过，本次不动")
     record(decision="heal", drift=counts, risk=level, result="state-changed")
-    return EXIT_HEAL_FAILED
+    return EXIT_HEAL_FAILED, "云端已变，未动手"
+
+
+def main(argv: list[str]) -> int:
+    args = build_parser().parse_args(argv[1:])
+
+    if not args.all:
+        spec_path = Path(args.spec)
+        spec = model.parse_ruleset(yaml.safe_load(spec_path.read_text(encoding="utf-8")))
+        try:
+            observed, cloud, live = _read_target(args, spec_path)
+        except (RuntimeError, ValueError) as exc:
+            print(f"⛔ 读不到云端：{exc}")
+            return EXIT_UNREADABLE
+        provider, region, name = reader.target_from_path(spec_path)
+        code, _ = check(
+            spec, observed, f"{provider}/{region}/{name}",
+            args=args, spec_path=spec_path, live=live, cloud=cloud,
+        )
+        return code
+
+    # --all：扫一遍 envs/，逐个对账，最后给一张汇总
+    paths = sorted(Path("envs").rglob("*.yaml"))
+    if not paths:
+        print("envs/ 下没有期望状态")
+        return EXIT_CONVERGED
+
+    worst = 0
+    rows: list[tuple[str, str]] = []
+    for spec_path in paths:
+        provider, region, name = reader.target_from_path(spec_path)
+        spec = model.parse_ruleset(yaml.safe_load(spec_path.read_text(encoding="utf-8")))
+        try:
+            observed, cloud, live = _read_target(args, spec_path)
+        except (RuntimeError, ValueError) as exc:
+            print(f"⛔ {provider}/{region}/{name}：{exc}")
+            rows.append((f"{provider}/{region}/{name}", "读取失败"))
+            worst = max(worst, EXIT_UNREADABLE)
+            continue
+        code, summary = check(
+            spec, observed, f"{provider}/{region}/{name}",
+            args=args, spec_path=spec_path, live=live, cloud=cloud,
+        )
+        rows.append((f"{provider}/{region}/{name}", summary))
+        worst = max(worst, code)
+        print()
+
+    print("=== 汇总 ===")
+    for name, summary in rows:
+        print(f"  {name:<32} {summary}")
+    return worst
 
 
 if __name__ == "__main__":

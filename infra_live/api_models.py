@@ -121,6 +121,7 @@ class ChatOut(BaseModel):
     reply: str
     tool_calls: list[str] = Field(description="这次用到的工具名，按顺序")
     proposal: ProposalOut | None = None
+    trace_url: str | None = Field(default=None, description="配了 Langfuse 时给出 trace 链接")
 
 
 class ErrorBody(BaseModel):
@@ -140,3 +141,28 @@ class ProposalRequest(BaseModel):
     target: str = Field(examples=["aliyun/cn-hangzhou/web-sg"])
     text: str = Field(min_length=1, max_length=500)
     open_pr: bool = Field(default=False, description="是否直接开 PR（写 Git，不碰云）")
+
+
+class ReconcileEvent(BaseModel):
+    at: str
+    target: str
+    spec: str | None = None
+    policy: str | None = None
+    decision: str
+    drift: dict[str, int] | None = None
+    risk: str | None = None
+    result: str | None = None
+    applied: int | None = None
+
+
+class GovernanceTarget(BaseModel):
+    target: str
+    drift: dict[str, int]
+    risk: Level
+    converged: bool
+    last: ReconcileEvent | None = None
+
+
+class Governance(BaseModel):
+    targets: list[GovernanceTarget]
+    recent: list[ReconcileEvent]

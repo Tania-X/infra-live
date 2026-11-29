@@ -7,6 +7,7 @@ interface Bubble {
   content: string;
   toolCalls?: string[];
   proposal?: Proposal | null;
+  traceUrl?: string | null;
 }
 
 export function ChatPage({ target }: { target: string }) {
@@ -43,6 +44,7 @@ export function ChatPage({ target }: { target: string }) {
           content: result.reply,
           toolCalls: result.tool_calls,
           proposal: result.proposal,
+          traceUrl: result.trace_url,
         },
       ]);
     } catch (err) {
@@ -78,6 +80,11 @@ export function ChatPage({ target }: { target: string }) {
             )}
             <div className="text">{message.content}</div>
             {message.proposal && <ProposalCard proposal={message.proposal} />}
+            {message.traceUrl && (
+              <a className="pr trace" href={message.traceUrl} target="_blank" rel="noreferrer">
+                在 Langfuse 里看这次调用 ↗
+              </a>
+            )}
           </div>
         ))}
 

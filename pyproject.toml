@@ -41,6 +41,9 @@ service = ["fastapi>=0.110", "uvicorn>=0.29"]
 # pip install -e ".[test]" —— 跑服务层的接口测试
 test = ["httpx>=0.27"]
 
+# pip install -e ".[observability]" —— 把对话上报到 Langfuse
+observability = ["langfuse>=5"]
+
 
 # ==============================================================
 # 命令行入口：装完之后，`infra-live` 这个命令从哪来

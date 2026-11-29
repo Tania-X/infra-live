@@ -9,6 +9,7 @@ export default defineConfig({
   server: {
     proxy: {
       "/health": API,
+      "/governance": API,
       "/targets": API,
       "/chat": API,
       "/proposals": API,

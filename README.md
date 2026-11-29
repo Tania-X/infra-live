@@ -192,6 +192,28 @@ infra-live reconcile ... --policy heal
  "risk":"低","result":"applied","applied":2,"duration_ms":3}
 ```
 
+### 一次扫一遍
+
+```bash
+infra-live reconcile --all --live        # 扫 envs/ 下所有目标
+```
+
+```
+=== 汇总 ===
+  aliyun/cn-hangzhou/web-sg        漂移 2 处
+  aliyun/cn-hangzhou/app-sg        一致
+```
+
+退出码取所有目标里最严重的那个，方便挂到 cron 上。
+
+## 治理面板
+
+![治理](docs/screenshot-governance.png)
+
+「治理」页把两件事放在一起：**现在**漂没漂（实时算出来的），**上次对账**做了什么（读台账）。
+
+服务只读，不会自动修——自愈只能由 CLI / cron 触发，这是刻意的。
+
 ## 巡检：现状 vs 变更
 
 `plan` 判"这次改了什么"，`audit` 判"现在是什么样"。同一套风险规则，措辞不同。
@@ -239,6 +261,30 @@ INFRA_LIVE_LOG_CONTENT=1 infra-live serve    # 内容和回复都会截断到 20
 ```
 
 以后接 OTLP（你已经有一台跑 Jaeger 的机器）只需要换 `obs.event` 的出口，调用点不用动。
+
+## 追踪（Langfuse）
+
+服务内嵌 Langfuse：**一次对话 = 一条 trace**，挂上每次模型调用和每次工具调用。
+
+```bash
+pip install -e ".[observability]"
+export LANGFUSE_PUBLIC_KEY=pk-... LANGFUSE_SECRET_KEY=sk-... LANGFUSE_HOST=http://localhost:3000
+infra-live serve
+```
+
+| 层 | 记什么 |
+|---|---|
+| trace | 输入消息、target、最终回复、工具序列 |
+| generation | 模型、输入、输出、token 用量、耗时 |
+| tool | 工具名、入参、返回（或错误） |
+
+配好之后，对话气泡下面会多一个「在 Langfuse 里看这次调用 ↗」。
+
+**没配置时完全静默**：所有函数都是 no-op，离线、CI、测试都不受影响。
+
+**注意**：trace 里有用户原话和安全组信息。用云版 Langfuse 等于把这些发到第三方，建议自托管——`LANGFUSE_HOST` 指向自己的实例，数据不出内网。这条和 `.audit/` 的日志策略一致：内容默认不落盘，追踪是显式打开的。
+
+不用 Jaeger / 裸 OTLP，直接走 Langfuse 官方 SDK。
 
 ## 部署
 

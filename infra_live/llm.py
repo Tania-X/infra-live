@@ -11,6 +11,8 @@ import os
 import urllib.error
 import urllib.request
 
+from . import tracing
+
 API = "https://api.deepseek.com/chat/completions"
 DEFAULT_MODEL = "deepseek-chat"
 
@@ -46,9 +48,24 @@ def complete(
         data=json.dumps(payload).encode(),
         headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}"},
     )
-    try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            return json.load(response)
-    except urllib.error.HTTPError as exc:
-        detail = exc.read().decode(errors="replace")[:300]
-        raise RuntimeError(f"模型调用失败（HTTP {exc.code}）：{detail}") from None
+    with tracing.generation(
+        "llm.complete", model=payload["model"], input=messages
+    ) as span:
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                body = json.load(response)
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode(errors="replace")[:300]
+            span.update(level="ERROR", status_message=f"HTTP {exc.code}")
+            raise RuntimeError(f"模型调用失败（HTTP {exc.code}）：{detail}") from None
+
+        message = body["choices"][0]["message"]
+        usage = body.get("usage") or {}
+        span.update(
+            output=message.get("content") or message.get("tool_calls"),
+            usage_details={
+                "input": usage.get("prompt_tokens"),
+                "output": usage.get("completion_tokens"),
+            },
+        )
+        return body

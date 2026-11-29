@@ -763,6 +763,19 @@ def test_reconcile_throttles_repeated_heals(tmp_path):
     assert cloud.read_text(encoding="utf-8") == before
 
 
+# 41. 契约：治理视图把"现在的漂移"和"台账里的最近一次"放在一起
+def test_governance_endpoint():
+    from fastapi.testclient import TestClient
+    from infra_live.service import app
+
+    body = TestClient(app).get("/governance").json()
+    assert "targets" in body and "recent" in body
+    assert body["targets"], "至少应该有一个目标"
+    first = body["targets"][0]
+    assert {"target", "drift", "risk", "converged", "last"} <= set(first)
+    assert set(first["drift"]) == {"add", "remove", "modify", "reorder"}
+
+
 def main():
     tests = [value for name, value in sorted(globals().items())
              if name.startswith("test_")]

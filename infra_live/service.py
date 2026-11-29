@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import difflib
+import json
 import time
 from pathlib import Path
 
@@ -25,8 +26,10 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import chat, intent, llm, model, obs, plan, propose, reader
+from . import chat, intent, llm, model, obs, plan, propose, reader, tracing
 from .api_models import (
+    Governance,
+    ReconcileEvent,
     ChatOut,
     ChatRequest,
     HealthOut,
@@ -44,6 +47,7 @@ app = FastAPI(
 )
 
 CURRENT = Path("current.json")
+LEDGER = Path(".audit/reconcile.jsonl")
 
 # 所有错误都长一个样：{"error": {"code", "message", "details"}}
 ERROR_RESPONSES = {
@@ -256,14 +260,25 @@ def chat_endpoint(request: ChatRequest) -> dict:
 
     started = time.perf_counter()
     trace = obs.trace_id()
-    try:
-        result = chat.run(
-            [message.model_dump() for message in request.messages],
-            describe=describe,
-            propose=apply_proposal,
-        )
-    except llm.MissingKey as exc:
-        raise HTTPException(503, str(exc)) from None
+
+    with tracing.trace(
+        "chat",
+        input=[message.model_dump() for message in request.messages],
+        metadata={"target": request.target, "trace": trace},
+    ) as span:
+        try:
+            result = chat.run(
+                [message.model_dump() for message in request.messages],
+                describe=describe,
+                propose=apply_proposal,
+            )
+        except llm.MissingKey as exc:
+            span.update(level="ERROR", status_message=str(exc))
+            raise HTTPException(503, str(exc)) from None
+        span.update(output={"reply": result["reply"], "tools": result["tool_calls"]})
+        result["trace_url"] = tracing.current_trace_url()
+
+    tracing.flush()
 
     # 只有显式要求时才开 PR：提案本身是草稿，PR 才是正式提交
     proposal = result.get("proposal")
@@ -297,6 +312,54 @@ def chat_endpoint(request: ChatRequest) -> dict:
     )
     return result
 
+
+
+
+def _ledger_events(limit: int = 200) -> list[dict]:
+    if not LEDGER.exists():
+        return []
+    events = []
+    for line in LEDGER.read_text(encoding="utf-8").splitlines()[-limit:]:
+        try:
+            events.append(json.loads(line))
+        except ValueError:
+            continue
+    return events
+
+
+@app.get("/governance", response_model=Governance)
+def governance() -> dict:
+    """治理视图：每个目标现在漂没漂，以及台账里最近发生了什么。"""
+    events = _ledger_events()
+    latest_by_spec: dict[str, dict] = {}
+    for event in events:
+        if event.get("spec"):
+            latest_by_spec[event["spec"]] = event
+
+    targets = []
+    for path in sorted(Path("envs").rglob("*.yaml")):
+        provider, region, name = reader.target_from_path(path)
+        spec = model.parse_ruleset(yaml.safe_load(path.read_text(encoding="utf-8")))
+        observed = reader.read_fixture(CURRENT)
+        if observed["unsupported"]:
+            continue
+        changes = model.diff(spec, observed)
+        level, _ = plan.judge(changes)
+        drift = {
+            kind: sum(1 for change in changes if change["kind"] == kind)
+            for kind in ("add", "remove", "modify", "reorder")
+        }
+        targets.append(
+            {
+                "target": f"{provider}/{region}/{name}",
+                "drift": drift,
+                "risk": level,
+                "converged": not changes,
+                "last": latest_by_spec.get(str(path)),
+            }
+        )
+
+    return {"targets": targets, "recent": list(reversed(events))[:10]}
 
 # 前端打包产物存在就直接托管：`infra-live serve` 一条命令就是完整应用。
 # 没有 dist 也不影响 API 和 /docs（比如只跑测试时）。
