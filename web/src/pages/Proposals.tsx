@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, type TicketDetail, type TicketStatus, type TicketSummary } from "../api";
 import { Badge, ChangeList, DiffView } from "../components";
+import { formatTime } from "../time";
 
 const STATUS: Record<TicketStatus, string> = {
   draft: "草稿",
@@ -26,7 +27,7 @@ function resultLabel(result: string | undefined) {
 }
 
 function time(at: string) {
-  return at.replace("T", " ").replace("+00:00", "").slice(0, 19);
+  return formatTime(at);
 }
 
 export function ProposalsPage() {
@@ -102,7 +103,7 @@ export function ProposalsPage() {
               {tickets.map((ticket) => (
                 <tr key={ticket.id} className="clickable" onClick={() => void api.ticket(ticket.id).then(setDetail)}>
                   <td className="mono">{ticket.id}</td>
-                  <td className="muted mono">{time(ticket.at)}</td>
+                  <td className="muted mono" title={ticket.at}>{time(ticket.at)}</td>
                   <td className="muted">{ticket.utterance ?? "—"}</td>
                   <td>{ticket.risk ?? "—"}</td>
                   <td>

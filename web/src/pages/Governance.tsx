@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, type Governance, type Level } from "../api";
 import { Badge } from "../components";
+import { formatTime } from "../time";
 
 const DECISION_LABEL: Record<string, string> = {
   converged: "已收敛",
@@ -68,7 +69,7 @@ export function GovernancePage() {
                 <td>
                   <Badge level={target.risk as Level} />
                 </td>
-                <td className="muted">{target.last ? target.last.at.replace("T", " ").slice(0, 19) : "从未"}</td>
+                <td className="muted" title={target.last?.at ?? ""}>{target.last ? formatTime(target.last.at) : "从未"}</td>
                 <td className="muted">
                   {target.last ? DECISION_LABEL[target.last.decision] ?? target.last.decision : "—"}
                 </td>
@@ -86,7 +87,7 @@ export function GovernancePage() {
           <ul className="events">
             {data.recent.map((event, index) => (
               <li key={index}>
-                <span className="muted mono">{event.at.replace("T", " ").slice(0, 19)}</span>
+                <span className="muted mono" title={event.at}>{formatTime(event.at)}</span>
                 <span className="mono">{event.target}</span>
                 <span>{DECISION_LABEL[event.decision] ?? event.decision}</span>
               </li>

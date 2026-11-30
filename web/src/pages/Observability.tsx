@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { api, type TraceDetail, type TraceSummary } from "../api";
+import { formatTime } from "../time";
 
 function time(at: string) {
-  return at.replace("T", " ").replace("+00:00", "").slice(0, 19);
+  return formatTime(at);
 }
 
 export function ObservabilityPage() {
