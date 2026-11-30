@@ -424,17 +424,18 @@ def open_pr(ticket_id: str) -> dict:
     return tickets.get(ticket_id)
 
 
-@app.post("/proposals/sync", response_model=list[TicketSummary])
-def sync_proposals(limit: int = 50) -> list[dict]:
-    """从 GitHub 同步 PR 状态：merged / closed。"""
+def _sync_public_prs(limit: int = 50) -> None:
+    """本仓库的 PR：merged / closed。"""
     token = os.environ.get("GITHUB_TOKEN")
     repo = os.environ.get("GITHUB_REPO", "Tania-X/infra-live")
+    if not token:
+        return
     for ticket in tickets.list_all(limit):
-        if ticket["status"] not in ("pr_open",) or not ticket["pr"]:
+        if ticket["status"] != "pr_open" or not ticket["pr"]:
             continue
         try:
             number = int(ticket["pr"].rstrip("/").split("/")[-1])
-            state = github_pr.get_pull_state(repo, number, token or "")
+            state = github_pr.get_pull_state(repo, number, token)
         except Exception:
             continue
         if state["merged"]:
@@ -446,6 +447,77 @@ def sync_proposals(limit: int = 50) -> list[dict]:
             )
         else:
             tickets.set_status(ticket["id"], "closed")
+
+
+def _sync_deploy_receipts(limit: int = 30) -> int:
+    """部署仓的 PR 评论里找 apply 回执。
+
+    回执是部署 workflow 写的，带隐藏标记；只认机器人发的，
+    人在评论里写同样的标记不会被采信。
+    """
+    token = os.environ.get("GITHUB_TOKEN")
+    repo = os.environ.get("INFRA_LIVE_DEPLOY_REPO", "Tania-X/infra-live-deploy")
+    if not token:
+        return 0
+
+    updated = 0
+    for pull in github_pr.list_closed_pulls(repo, token, limit):
+        if not pull.get("merged_at"):
+            continue
+        ticket_id = github_pr.ticket_from_body(pull.get("body"))
+        if not ticket_id:
+            continue
+        ticket = tickets.get(ticket_id)
+        if not ticket or ticket["status"] == "applied":
+            continue
+        try:
+            comments = github_pr.list_comments(repo, pull["number"], token)
+        except Exception:
+            continue
+        receipt = github_pr.parse_receipt(comments)
+        if not receipt:
+            continue
+
+        if not ticket["pr"]:
+            tickets.set_pr(
+                ticket_id,
+                pull["html_url"],
+                (pull.get("head") or {}).get("ref", ""),
+                repo,
+            )
+        # already-converged 也是"生效了"，只是这次没有实际改动
+        status = (
+            "applied"
+            if receipt.get("result") in ("applied", "already-converged")
+            else ticket["status"]
+        )
+        tickets.record_result(ticket_id, status, receipt)
+        updated += 1
+    return updated
+
+
+def start_poller(interval: float = 30.0) -> None:
+    """后台收信：定时把 PR 状态和部署回执拉回来。"""
+    import threading
+    import time as _time
+
+    def loop() -> None:
+        while True:
+            try:
+                _sync_public_prs(50)
+                _sync_deploy_receipts()
+            except Exception:
+                pass
+            _time.sleep(interval)
+
+    threading.Thread(target=loop, daemon=True, name="receipt-poller").start()
+
+
+@app.post("/proposals/sync", response_model=list[TicketSummary])
+def sync_proposals(limit: int = 50) -> list[dict]:
+    """手动同步：本仓库 PR 状态 + 部署仓回执。"""
+    _sync_public_prs(limit)
+    _sync_deploy_receipts()
     return tickets.list_all(limit)
 
 

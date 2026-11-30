@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 
 from . import apply, audit, fmt, plan, propose, reconcile
@@ -31,6 +32,14 @@ def serve(argv: list[str]) -> int:
     host = "127.0.0.1"
     if "--host" in argv:
         host = argv[argv.index("--host") + 1]
+
+    # 后台收信：把 PR 状态和部署回执拉回来。设 0 可以关掉。
+    interval = float(os.environ.get("INFRA_LIVE_POLL_SECONDS", "30") or 0)
+    if interval > 0:
+        from . import service
+
+        service.start_poller(interval)
+        print(f"回执轮询：每 {interval:g} 秒")
 
     print(f"infra-live 服务：http://{host}:{port}（只查询和提案，不执行）")
     uvicorn.run("infra_live.service:app", host=host, port=port)

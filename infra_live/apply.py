@@ -141,6 +141,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="配合 --live：只算不写",
     )
     parser.add_argument(
+        "--receipt-json",
+        default=None,
+        help="把执行结果写成 JSON 文件（CI 回执用）",
+    )
+    parser.add_argument(
         "--ticket",
         default=None,
         help="把执行回执写回这张 ticket（p-YYYYMMDD-NNN）",
@@ -191,6 +196,7 @@ def main(argv: list[str]) -> int:
                 region=region,
                 dry_run=args.dry_run,
                 ticket_id=args.ticket,
+                receipt_path=args.receipt_json,
             )
         except RuntimeError as exc:
             print(f"⛔ {exc}")

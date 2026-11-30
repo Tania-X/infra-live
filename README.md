@@ -334,6 +334,25 @@ infra-live apply --spec ... --cloud ... --ticket p-20261130-001
 # ticket p-20261130-001 → applied
 ```
 
+### 回执：CI 的结果怎么回到 ticket
+
+部署在**私有仓库**里跑，CI 上的 ticket 库是临时的，本地服务又在 NAT 后面——
+所以回执走"邮箱"模式：
+
+```
+deploy workflow 跑完 apply
+   └─ 在 PR 评论里留一条回执（人看的正文 + 机器看的隐藏标记）
+        <!-- infra-live:receipt {"ticket":"p-...","result":"applied"} -->
+
+本地服务每 30 秒轮询一次
+   └─ 从 deploy 仓库已合并的 PR 里读 Ticket: p-...
+      └─ 找到回执 → ticket 变 applied
+```
+
+- 只认 `github-actions[bot]` 发的回执，人在评论里写同样的标记不算
+- 没有 `Ticket:` 的 PR 不写回执，不猜
+- 轮询间隔用 `INFRA_LIVE_POLL_SECONDS` 调（默认 30，设 0 关闭）
+
 ## 观测：本地 trace 库
 
 ![观测](docs/screenshot-observability.png)

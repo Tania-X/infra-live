@@ -19,7 +19,7 @@ import yaml
 
 from datetime import datetime, timezone
 
-from infra_live import apply, audit, chat, intent, live, llm, model, plan, propose, reader, reconcile, telemetry, tickets
+from infra_live import apply, audit, chat, github_pr, intent, live, llm, model, plan, propose, reader, reconcile, telemetry, tickets
 
 
 def write_spec(tmp_path: Path, rules: list[dict] | None = None) -> str:
@@ -1092,7 +1092,7 @@ def test_live_steps_order():
 
 
 # 52. 真写入路径：调 authorize、读回收敛、只写一次
-def test_apply_live_adds_rule(monkeypatch):
+def test_apply_live_adds_rule(tmp_path):
     observed = reader.read_fixture(Path("current.json"))
     spec = _live_spec(
         [dict(rule) for rule in observed["rules"]]
@@ -1110,14 +1110,18 @@ def test_apply_live_adds_rule(monkeypatch):
     original = live.reader.read_aliyun
     live.reader.read_aliyun = fake_read
     client = _FakeClient()
+    receipt = tmp_path / "receipt.json"
     try:
         code = live.apply_live(spec, name="web-sg", region="cn-hangzhou",
-                               client=client, ecs=_FakeEcs, sg_id="sg-fake")
+                               client=client, ecs=_FakeEcs, sg_id="sg-fake",
+                               receipt_path=str(receipt))
     finally:
         live.reader.read_aliyun = original
 
     assert code == live.EXIT_OK
     assert len(client.calls) == 1
+    written = json.loads(receipt.read_text(encoding="utf-8"))
+    assert written["result"] == "applied" and written["applied"] == 1
     direction, action, fields = client.calls[0]
     assert (direction, action) == ("ingress", "authorize")
     assert fields["source_cidr_ip"] == "112.94.186.149/32"
@@ -1161,6 +1165,49 @@ def test_apply_live_refuses_reorder():
 
     assert code == live.EXIT_REFUSED
     assert client.calls == []
+
+
+# 55. 回执解析：只认机器人发的，人写的标记不算
+def test_receipt_only_trusts_bot():
+    marker = '<!-- infra-live:receipt {"ticket":"p-20261130-001","result":"applied"} -->'
+    human = {"user": {"login": "Tania-X"}, "body": marker}
+    bot = {"user": {"login": "github-actions[bot]"}, "body": "apply 成功\n" + marker}
+    assert github_pr.parse_receipt([human]) is None
+    assert github_pr.parse_receipt([human, bot])["result"] == "applied"
+
+
+# 56. 从 PR 描述里读 ticket
+def test_ticket_from_pr_body():
+    assert github_pr.ticket_from_body("说明\n\nTicket: p-20261130-003") == "p-20261130-003"
+    assert github_pr.ticket_from_body("没有 ticket") is None
+
+
+# 57. set_pr 只挂链接，不改状态
+def test_set_pr_keeps_status(tmp_path):
+    import os
+
+    old = os.environ.get("INFRA_LIVE_PROPOSALS")
+    os.environ["INFRA_LIVE_PROPOSALS"] = str(tmp_path / "p.db")
+    try:
+        ticket = tickets.create(
+            target="aliyun/cn-hangzhou/video2sop",
+            utterance="开 8080",
+            intent={},
+            yaml="",
+            diff="--- a\n+++ b\n",
+            changes=[],
+            risk="低",
+        )
+        tickets.set_pr(ticket["id"], "https://github.com/x/y/pull/1", "feat/x", "Tania-X/infra-live-deploy")
+        stored = tickets.get(ticket["id"])
+        assert stored["pr"].endswith("/pull/1")
+        assert stored["repo"] == "Tania-X/infra-live-deploy"
+        assert stored["status"] == "draft", "挂 PR 不等于合并"
+    finally:
+        if old is None:
+            os.environ.pop("INFRA_LIVE_PROPOSALS", None)
+        else:
+            os.environ["INFRA_LIVE_PROPOSALS"] = old
 
 
 def main():
