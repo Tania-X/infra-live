@@ -468,7 +468,10 @@ def _sync_deploy_receipts(limit: int = 30) -> int:
         if not ticket_id:
             continue
         ticket = tickets.get(ticket_id)
-        if not ticket or ticket["status"] == "applied":
+        if not ticket:
+            continue
+        # 已生效但仍缺合入信息时也要补：早先的 ticket 没有这些字段
+        if ticket["status"] == "applied" and ticket["merged_by"]:
             continue
         try:
             comments = github_pr.list_comments(repo, pull["number"], token)
