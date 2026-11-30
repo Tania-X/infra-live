@@ -94,7 +94,8 @@ export const api = {
   syncTickets: () => request<TicketSummary[]>("/proposals/sync", { method: "POST" }),
   trace: (id: string) => request<TraceDetail>(`/traces/${id}`),
   targets: () => request<TargetSummary[]>("/targets"),
-  target: (target: string) => request<TargetDetail>(`/targets/${target}`),
+  target: (target: string, live = false) =>
+    request<TargetDetail>(`/targets/${target}${live ? "?live=true" : ""}`),
   chat: (target: string, messages: Msg[], openPr = false) =>
     request<ChatOut>("/chat", {
       method: "POST",

@@ -28,7 +28,7 @@ export function ObservabilityPage() {
           <span className="tag">{traces.length} 条 trace</span>
         </div>
         <p className="muted small">
-          每次对话一条 trace，落在本地 SQLite（<code>.audit/traces.db</code>）。点一行看 span 树。
+          每次对话一条 trace，落在本机 SQLite，不发给第三方。点一行看 span 树。
         </p>
 
         {traces.length === 0 ? (

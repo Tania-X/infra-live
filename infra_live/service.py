@@ -57,7 +57,7 @@ app = FastAPI(
 # 公开仓继续放代码和界面。默认当前目录，行为不变。
 ROOT = Path(os.environ.get("INFRA_LIVE_ROOT", "."))
 CURRENT = ROOT / "current.json"
-LEDGER = Path(".audit/reconcile.jsonl")
+LEDGER = ROOT / ".audit" / "reconcile.jsonl"
 
 # 所有错误都长一个样：{"error": {"code", "message", "details"}}
 ERROR_RESPONSES = {

@@ -48,7 +48,7 @@ export function GovernancePage() {
           </span>
         </div>
         <p className="muted small">
-          漂移是"现在"算出来的；「上次对账」来自 reconcile 台账。服务只读，不会自动修。
+          漂移按当前的云端快照算；「上次对账」来自 reconcile 台账。服务只读，不会自动修。
         </p>
 
         <table>
