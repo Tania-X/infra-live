@@ -485,6 +485,12 @@ def _sync_deploy_receipts(limit: int = 30) -> int:
                 (pull.get("head") or {}).get("ref", ""),
                 repo,
             )
+        tickets.record_merge(
+            ticket_id,
+            pull.get("merge_commit_sha"),
+            (pull.get("merged_by") or {}).get("login"),
+            pull.get("merged_at"),
+        )
         # already-converged 也是"生效了"，只是这次没有实际改动
         status = (
             "applied"

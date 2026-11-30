@@ -211,6 +211,7 @@ class TicketSummary(BaseModel):
     risk: str | None = None
     status: Literal["draft", "pr_open", "merged", "applied", "closed"]
     pr: str | None = None
+    repo: str | None = None
     trace_id: str | None = None
 
 
