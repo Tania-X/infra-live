@@ -485,11 +485,18 @@ def _sync_deploy_receipts(limit: int = 30) -> int:
                 (pull.get("head") or {}).get("ref", ""),
                 repo,
             )
+        # 列表接口不带 merged_by / merge_commit_sha，得单独取一次
+        detail = pull
+        if pull.get("merged_by") is None:
+            try:
+                detail = github_pr.get_pull(repo, pull["number"], token)
+            except Exception:
+                detail = pull
         tickets.record_merge(
             ticket_id,
-            pull.get("merge_commit_sha"),
-            (pull.get("merged_by") or {}).get("login"),
-            pull.get("merged_at"),
+            detail.get("merge_commit_sha"),
+            (detail.get("merged_by") or {}).get("login"),
+            detail.get("merged_at"),
         )
         # already-converged 也是"生效了"，只是这次没有实际改动
         status = (

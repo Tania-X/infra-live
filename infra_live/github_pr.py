@@ -121,6 +121,10 @@ def post_comment(repo: str, number: int, body: str, token: str) -> dict:
     return _request("POST", f"/repos/{repo}/issues/{number}/comments", token, {"body": body})
 
 
+def get_pull(repo: str, number: int, token: str) -> dict:
+    return _request("GET", f"/repos/{repo}/pulls/{number}", token)
+
+
 def list_comments(repo: str, number: int, token: str) -> list[dict]:
     return _request("GET", f"/repos/{repo}/issues/{number}/comments?per_page=100", token)
 
