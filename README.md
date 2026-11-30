@@ -399,6 +399,23 @@ git push -u origin feat/xxx
 
 版本用 tag（`v0.4.0`）。
 
+## 运行时数据目录
+
+代码、界面、演示数据在公开仓；**真实的安全组配置在私有部署仓**。一个服务实例只需要指过去：
+
+```bash
+INFRA_LIVE_ROOT=/path/to/infra-live-deploy \
+GITHUB_REPO=Tania-X/infra-live-deploy \
+INFRA_LIVE_DEPLOY_REPO=Tania-X/infra-live-deploy \
+INFRA_LIVE_PROPOSALS=$INFRA_LIVE_ROOT/.audit/proposals.db \
+INFRA_LIVE_TRACES=$INFRA_LIVE_ROOT/.audit/traces.db \
+infra-live serve
+```
+
+- `INFRA_LIVE_ROOT`：被管理的仓库（`envs/`、`current.json` 从这读），默认当前目录
+- 界面永远从代码仓的 `web/dist` 出，不需要复制
+- 不设这些变量时就是原来的演示模式（`web-sg`）
+
 ## 部署
 
 ```bash
