@@ -16,7 +16,7 @@ export function AboutPage() {
       <section className="card">
         <h2>这是什么</h2>
         <p>
-          用 Git 管理云资源的防火墙：AI 只提议，Git 审批，CI 执行。回滚就是 revert 一个 commit。
+          用 Git 管理云资源的防火墙：AI 只提议，人审批，CI 执行。回滚也是同一套路——再提一次反方向的变更。
         </p>
         <p className="muted">服务状态：{health}</p>
       </section>
