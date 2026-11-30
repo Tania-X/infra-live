@@ -161,12 +161,13 @@ def _detail(spec: dict, observed: dict, target: str, source: str) -> dict:
     }
 
 
-@app.get("/health", response_model=HealthOut)
+@app.get("/health", response_model=HealthOut, tags=["系统"], summary="健康检查")
 def health() -> dict:
     return {"status": "ok"}
 
 
-@app.get("/targets", response_model=list[TargetSummary])
+@app.get("/targets", response_model=list[TargetSummary], tags=["资源"],
+         summary="列出所有被管理的目标")
 def targets() -> list[dict]:
     result = []
     for path in sorted((ROOT / "envs").rglob("*.yaml")):
@@ -181,6 +182,8 @@ def targets() -> list[dict]:
     "/targets/{provider}/{region}/{name}",
     response_model=TargetDetail,
     responses=ERROR_RESPONSES,
+    tags=["资源"],
+    summary="一个目标的期望、现状、差异和巡检结论",
 )
 def target(provider: str, region: str, name: str, live: bool = False) -> dict:
     spec = _load_spec(provider, region, name)
@@ -198,7 +201,8 @@ def target(provider: str, region: str, name: str, live: bool = False) -> dict:
     return _detail(spec, observed, f"{provider}/{region}/{name}", "live" if live else "snapshot")
 
 
-@app.post("/proposals", response_model=ProposalResponse, responses=ERROR_RESPONSES)
+@app.post("/proposals", response_model=ProposalResponse, responses=ERROR_RESPONSES,
+          tags=["提案"], summary="一句话生成提案（写 Git，不碰云）")
 def create_proposal(request: ProposalRequest) -> dict:
     provider, region, name = _split_target(request.target)
     spec = _load_spec(provider, region, name)
@@ -243,7 +247,8 @@ def create_proposal(request: ProposalRequest) -> dict:
     return result
 
 
-@app.post("/chat", response_model=ChatOut, responses=ERROR_RESPONSES)
+@app.post("/chat", response_model=ChatOut, responses=ERROR_RESPONSES,
+          tags=["对话"], summary="和运维助手对话（只有读现状、产提案两个工具）")
 def chat_endpoint(request: ChatRequest) -> dict:
     provider, region, name = _split_target(request.target)
     spec = _load_spec(provider, region, name)
@@ -348,12 +353,14 @@ def chat_endpoint(request: ChatRequest) -> dict:
 
 
 
-@app.get("/traces", response_model=list[TraceSummary])
+@app.get("/traces", response_model=list[TraceSummary], tags=["观测"],
+         summary="最近的对话 trace")
 def traces(limit: int = 20) -> list[dict]:
     return telemetry.recent_traces(limit)
 
 
-@app.get("/traces/{trace_id}", response_model=TraceDetail, responses=ERROR_RESPONSES)
+@app.get("/traces/{trace_id}", response_model=TraceDetail, responses=ERROR_RESPONSES,
+         tags=["观测"], summary="单条 trace 的 span 树")
 def trace_detail(trace_id: str) -> dict:
     record = telemetry.get_trace(trace_id)
     if not record:
@@ -408,12 +415,24 @@ def _open_pr(ticket: dict) -> str:
     return url
 
 
-@app.get("/proposals", response_model=list[TicketSummary])
+_TICKET_SUMMARY_FIELDS = (
+    "id", "noop", "at", "target", "utterance", "risk", "status", "pr", "repo", "branch", "trace_id",
+)
+
+
+def _ticket_summary(ticket: dict) -> dict:
+    """列表只返回摘要字段。多余字段会被响应模型拒绝，这里显式挑。"""
+    return {key: ticket.get(key) for key in _TICKET_SUMMARY_FIELDS}
+
+
+@app.get("/proposals", response_model=list[TicketSummary], tags=["提案"],
+         summary="提案历史")
 def list_proposals(limit: int = 50) -> list[dict]:
-    return tickets.list_all(limit)
+    return [_ticket_summary(ticket) for ticket in tickets.list_all(limit)]
 
 
-@app.get("/proposals/{ticket_id}", response_model=TicketDetail, responses=ERROR_RESPONSES)
+@app.get("/proposals/{ticket_id}", response_model=TicketDetail, responses=ERROR_RESPONSES,
+         tags=["提案"], summary="单张 ticket 的完整链路")
 def get_proposal(ticket_id: str) -> dict:
     ticket = tickets.get(ticket_id)
     if not ticket:
@@ -421,7 +440,8 @@ def get_proposal(ticket_id: str) -> dict:
     return ticket
 
 
-@app.post("/proposals/{ticket_id}/pr", response_model=TicketDetail, responses=ERROR_RESPONSES)
+@app.post("/proposals/{ticket_id}/pr", response_model=TicketDetail, responses=ERROR_RESPONSES,
+          tags=["提案"], summary="给草稿开 PR（已开过则复用）")
 def open_pr(ticket_id: str) -> dict:
     ticket = tickets.get(ticket_id)
     if not ticket:
@@ -537,12 +557,13 @@ def start_poller(interval: float = 30.0) -> None:
     threading.Thread(target=loop, daemon=True, name="receipt-poller").start()
 
 
-@app.post("/proposals/sync", response_model=list[TicketSummary])
+@app.post("/proposals/sync", response_model=list[TicketSummary], tags=["提案"],
+          summary="手动同步 PR 状态与部署回执")
 def sync_proposals(limit: int = 50) -> list[dict]:
     """手动同步：本仓库 PR 状态 + 部署仓回执。"""
     _sync_public_prs(limit)
     _sync_deploy_receipts()
-    return tickets.list_all(limit)
+    return [_ticket_summary(ticket) for ticket in tickets.list_all(limit)]
 
 
 def _ledger_events(limit: int = 200) -> list[dict]:
@@ -557,7 +578,8 @@ def _ledger_events(limit: int = 200) -> list[dict]:
     return events
 
 
-@app.get("/governance", response_model=Governance)
+@app.get("/governance", response_model=Governance, tags=["治理"],
+         summary="漂移概览与最近的对账记录")
 def governance() -> dict:
     """治理视图：每个目标现在漂没漂，以及台账里最近发生了什么。"""
     events = _ledger_events()

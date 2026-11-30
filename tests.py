@@ -1210,6 +1210,46 @@ def test_set_pr_keeps_status(tmp_path):
             os.environ["INFRA_LIVE_PROPOSALS"] = old
 
 
+# 58. 契约：每个端点都要有 tag / summary / 200 schema
+def test_openapi_is_complete():
+    from fastapi.testclient import TestClient
+    from infra_live.service import app
+
+    schema = TestClient(app).get("/openapi.json").json()
+    assert schema["paths"], "至少要有一个端点"
+
+    for path, operations in schema["paths"].items():
+        for method, operation in operations.items():
+            where = f"{method.upper()} {path}"
+            assert operation.get("tags"), f"{where} 缺 tag"
+            assert operation.get("summary"), f"{where} 缺 summary"
+            ok = operation.get("responses", {}).get("200", {})
+            assert "content" in ok, f"{where} 的 200 没有响应体定义"
+
+
+# 59. 契约：列表只返回摘要字段（多余字段会被响应模型拒绝）
+def test_proposals_list_is_summary_only():
+    from fastapi.testclient import TestClient
+    from infra_live.service import app
+
+    tickets.create(
+        target="aliyun/cn-hangzhou/video2sop",
+        utterance="契约测试",
+        intent={"op": "set"},
+        yaml="name: x\nrules: []\n",
+        diff="--- a\n+++ b\n",
+        changes=[],
+        risk="低",
+    )
+    response = TestClient(app).get("/proposals")
+    assert response.status_code == 200
+    first = response.json()[0]
+    assert set(first) == {
+        "id", "noop", "at", "target", "utterance", "risk",
+        "status", "pr", "repo", "branch", "trace_id",
+    }
+
+
 def main():
     # 测试不要写进本地的 .audit/traces.db：给整轮跑一个临时库
     os.environ.setdefault("INFRA_LIVE_TRACES", str(Path(tempfile.mkdtemp()) / "traces.db"))
