@@ -27,10 +27,7 @@ from pathlib import Path
 
 import yaml
 
-from . import model
-from . import plan
-from . import reader
-from . import tickets
+from . import live, model, plan, reader, tickets
 
 EXIT_APPLY_FAILED = 4
 EXIT_NOT_CONVERGED = 5
@@ -134,6 +131,16 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--cloud", default="demos/cloud.json", help="云端状态（现在是 JSON 文件）")
     parser.add_argument("--audit", default=DEFAULT_AUDIT, help="审计日志路径")
     parser.add_argument(
+        "--live",
+        action="store_true",
+        help="写到真实阿里云安全组（默认写 demos/cloud.json）",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="配合 --live：只算不写",
+    )
+    parser.add_argument(
         "--ticket",
         default=None,
         help="把执行回执写回这张 ticket（p-YYYYMMDD-NNN）",
@@ -167,6 +174,28 @@ def main(argv: list[str]) -> int:
     fail_after = args.fail_after
 
     spec = model.parse_ruleset(yaml.safe_load(spec_path.read_text(encoding="utf-8")))
+
+    if args.live:
+        try:
+            provider, region, name = reader.target_from_path(spec_path)
+        except ValueError as exc:
+            print(f"⛔ {exc}")
+            return plan.EXIT_UNREADABLE
+        if provider != "aliyun":
+            print(f"⛔ live 只支持 aliyun，收到 {provider}")
+            return plan.EXIT_UNREADABLE
+        try:
+            return live.apply_live(
+                spec,
+                name=name,
+                region=region,
+                dry_run=args.dry_run,
+                ticket_id=args.ticket,
+            )
+        except RuntimeError as exc:
+            print(f"⛔ {exc}")
+            return plan.EXIT_UNREADABLE
+
     observed = reader.read_fixture(cloud_path)
 
     entry: dict = {

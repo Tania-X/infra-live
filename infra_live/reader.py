@@ -152,6 +152,28 @@ def _map_permission(perm, direction: str) -> dict:
     }
 
 
+def resolve_security_group(region: str, name: str) -> tuple[str, object]:
+    """按名字找到安全组，返回 (id, client)。写操作要用这个 id。"""
+    try:
+        from alibabacloud_ecs20140526 import models as ecs
+    except ImportError as exc:
+        raise RuntimeError("未安装阿里云 SDK") from exc
+
+    client = _aliyun_client(region)
+    try:
+        found = client.describe_security_groups(
+            ecs.DescribeSecurityGroupsRequest(region_id=region, security_group_name=name)
+        )
+    except Exception as exc:
+        raise RuntimeError(f"调用阿里云失败：{exc}") from None
+    groups = getattr(getattr(found.body, "security_groups", None), "security_group", None) or []
+    if not groups:
+        raise RuntimeError(
+            f"{region} 下找不到名为 {name} 的安全组（也可能是当前凭证看不到它）"
+        )
+    return groups[0].security_group_id, client
+
+
 def read_aliyun(name: str, region: str) -> dict:
     """用 ECS OpenAPI 读一个安全组的现状。
 
@@ -163,19 +185,7 @@ def read_aliyun(name: str, region: str) -> dict:
     except ImportError as exc:
         raise RuntimeError("未安装阿里云 SDK") from exc
 
-    client = _aliyun_client(region)
-    try:
-        found = client.describe_security_groups(
-            ecs.DescribeSecurityGroupsRequest(region_id=region, security_group_name=name)
-        )
-    except Exception as exc:          # SDK 的异常类型五花八门，在这一层统一收口
-        raise RuntimeError(f"调用阿里云失败：{exc}") from None
-    groups = getattr(getattr(found.body, "security_groups", None), "security_group", None) or []
-    if not groups:
-        raise RuntimeError(
-            f"{region} 下找不到名为 {name} 的安全组（也可能是当前凭证看不到它）"
-        )
-    sg_id = groups[0].security_group_id
+    sg_id, client = resolve_security_group(region, name)
 
     mapped: list[tuple[int, dict]] = []
     unsupported: list[dict] = []

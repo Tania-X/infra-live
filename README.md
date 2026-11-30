@@ -167,6 +167,28 @@ cp current.json demos/cloud.json
 
 审计写在 `.audit/apply.jsonl`（不进 Git）。
 
+### 真实云端
+
+默认写假云端（`demos/cloud.json`）。加 `--live` 才写阿里云安全组：
+
+```bash
+infra-live apply --live --dry-run --spec envs/aliyun/cn-hangzhou/video2sop.yaml
+infra-live apply --live --spec envs/aliyun/cn-hangzhou/video2sop.yaml
+```
+
+护栏（每条都有代码挡着）：
+
+| 情况 | 处置 |
+|---|---|
+| 读不全 | 不写，退出码 3 |
+| 有禁止项 | 不写，退出码 2 |
+| 有顺序变更 | 不写（优先级重排风险高，拆成删+增） |
+| 写之前发现云端被改过 | 不写，退出码 6 |
+| 写完读回还有差异 | 退出码 5 |
+
+凭证是 `ALIBABA_CLOUD_ACCESS_KEY_ID` / `ALIBABA_CLOUD_ACCESS_KEY_SECRET`（需要写权限）。
+**只放在私有部署仓库的 secrets 里**，公开仓库不持有任何云凭证。
+
 ## 对账与自愈
 
 `apply` 是人已经决定要改；`reconcile` 是**自己判断现在该不该动**。
