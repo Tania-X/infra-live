@@ -53,7 +53,10 @@ app = FastAPI(
     description="用 Git 管理云资源：AI 只提议，Git 审批，CI 执行。本服务不执行。",
 )
 
-CURRENT = Path("current.json")
+# 数据和界面未必在同一个目录：INFRA_LIVE_ROOT 指向"被管理的仓库"，
+# 公开仓继续放代码和界面。默认当前目录，行为不变。
+ROOT = Path(os.environ.get("INFRA_LIVE_ROOT", "."))
+CURRENT = ROOT / "current.json"
 LEDGER = Path(".audit/reconcile.jsonl")
 
 # 所有错误都长一个样：{"error": {"code", "message", "details"}}
@@ -103,7 +106,7 @@ def _split_target(target: str) -> tuple[str, str, str]:
 
 
 def _spec_path(provider: str, region: str, name: str) -> Path:
-    return Path("envs") / provider / region / f"{name}.yaml"
+    return ROOT / "envs" / provider / region / f"{name}.yaml"
 
 
 def _load_spec(provider: str, region: str, name: str) -> dict:
@@ -166,7 +169,7 @@ def health() -> dict:
 @app.get("/targets", response_model=list[TargetSummary])
 def targets() -> list[dict]:
     result = []
-    for path in sorted(Path("envs").rglob("*.yaml")):
+    for path in sorted((ROOT / "envs").rglob("*.yaml")):
         provider, region, name = reader.target_from_path(path)
         result.append(
             {"provider": provider, "region": region, "name": name, "path": str(path)}
@@ -396,7 +399,12 @@ def _open_pr(ticket: dict) -> str:
         )
     except RuntimeError as exc:
         raise HTTPException(503, str(exc)) from None
-    tickets.attach_pr(ticket["id"], url, f"proposal/{ticket['id']}")
+    tickets.attach_pr(
+        ticket["id"],
+        url,
+        f"proposal/{ticket['id']}",
+        os.environ.get("GITHUB_REPO", "Tania-X/infra-live"),
+    )
     return url
 
 
@@ -559,7 +567,7 @@ def governance() -> dict:
             latest_by_spec[event["spec"]] = event
 
     targets = []
-    for path in sorted(Path("envs").rglob("*.yaml")):
+    for path in sorted((ROOT / "envs").rglob("*.yaml")):
         provider, region, name = reader.target_from_path(path)
         spec = model.parse_ruleset(yaml.safe_load(path.read_text(encoding="utf-8")))
         observed = reader.read_fixture(CURRENT)
@@ -585,6 +593,6 @@ def governance() -> dict:
 
 # 前端打包产物存在就直接托管：`infra-live serve` 一条命令就是完整应用。
 # 没有 dist 也不影响 API 和 /docs（比如只跑测试时）。
-WEB_DIST = Path("web/dist")
+WEB_DIST = Path(__file__).resolve().parent.parent / "web" / "dist"
 if WEB_DIST.exists():
     app.mount("/", StaticFiles(directory=WEB_DIST, html=True), name="web")
