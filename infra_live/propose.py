@@ -152,7 +152,8 @@ def create_pull_request(
     repo = os.environ.get("GITHUB_REPO", "Tania-X/infra-live")
     base = os.environ.get("GITHUB_BASE", "main")
     branch = f"proposal/{ticket_id}" if ticket_id else f"proposal/{datetime.now():%Y%m%d-%H%M%S}"
-    ticket_line = f"**ticket**：`{ticket_id}`\n\n" if ticket_id else ""
+    # 这一行是给部署 workflow 解析用的，格式不能改：Ticket: p-YYYYMMDD-NNN
+    ticket_line = f"Ticket: {ticket_id}\n\n" if ticket_id else ""
     body = (
         f"由 `infra-live propose` 生成，只改了 `{spec_path}`，没有执行任何云操作。\n\n"
         + ticket_line +
