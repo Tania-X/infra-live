@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS proposals (
     merged_sha TEXT,
     merged_by TEXT,
     merged_at TEXT,
+    repo TEXT,
     updated_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_proposals_at ON proposals(at DESC);
@@ -63,6 +64,7 @@ _EXTRA_COLUMNS = {
     "merged_sha": "TEXT",
     "merged_by": "TEXT",
     "merged_at": "TEXT",
+    "repo": "TEXT",
 }
 
 
@@ -104,6 +106,7 @@ def _row_to_dict(row: sqlite3.Row) -> dict:
         "merged_sha": row["merged_sha"],
         "merged_by": row["merged_by"],
         "merged_at": row["merged_at"],
+        "repo": row["repo"],
     }
 
 
@@ -180,6 +183,17 @@ def attach_pr(ticket_id: str, pr_url: str, branch: str) -> None:
             "UPDATE proposals SET status = 'pr_open', pr_url = ?, branch = ?, updated_at = ?"
             " WHERE id = ?",
             (pr_url, branch, now, ticket_id),
+        )
+
+
+def set_pr(ticket_id: str, pr_url: str, branch: str, repo: str | None) -> None:
+    """只挂 PR 链接，不动状态——留给后面的回执决定状态。"""
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    with _connect() as conn:
+        conn.execute(
+            "UPDATE proposals SET pr_url = ?, branch = ?, repo = ?, updated_at = ?"
+            " WHERE id = ?",
+            (pr_url, branch, repo, now, ticket_id),
         )
 
 

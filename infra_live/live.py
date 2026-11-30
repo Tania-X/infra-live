@@ -16,6 +16,7 @@
 
 from __future__ import annotations
 
+import json
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -114,7 +115,19 @@ def _plan_steps(changes: list[dict], desired: dict) -> list[tuple[str, dict, int
     return steps
 
 
-def _receipt(ticket_id: str | None, status: str | None, result: dict) -> None:
+def _receipt(
+    ticket_id: str | None,
+    status: str | None,
+    result: dict,
+    receipt_path: str | None = None,
+) -> None:
+    if receipt_path:
+        try:
+            Path(receipt_path).write_text(
+                json.dumps(result, ensure_ascii=False), encoding="utf-8"
+            )
+        except OSError:
+            pass
     if not ticket_id or tickets.get(ticket_id) is None:
         return
     tickets.record_result(ticket_id, status, result)
@@ -132,6 +145,7 @@ def apply_live(
     client=None,
     ecs=None,
     sg_id: str | None = None,
+    receipt_path: str | None = None,
 ) -> int:
     """读真云、算差异、写、校验。client/ecs/sg_id 可注入，测试时不需要网络。"""
     if ecs is None:
@@ -149,7 +163,7 @@ def apply_live(
     observed = reader.read_aliyun(name, region)
     if observed["unsupported"]:
         print("\n".join(plan.unreadable_lines(observed)))
-        _receipt(ticket_id, None, {"result": "refused-unreadable"})
+        _receipt(ticket_id, None, {"result": "refused-unreadable"}, receipt_path)
         return EXIT_UNREADABLE
 
     changes = model.diff(spec, observed)
@@ -158,7 +172,7 @@ def apply_live(
 
     if not changes:
         print("✓ 已收敛，和 Git 一致")
-        _receipt(ticket_id, "applied", {"result": "already-converged"})
+        _receipt(ticket_id, "applied", {"result": "already-converged"}, receipt_path)
         return EXIT_OK
 
     print(f"变更：{len(changes)} 处，风险：{level}")
@@ -167,13 +181,13 @@ def apply_live(
         for finding in findings:
             if finding.startswith("[禁止合并]"):
                 print(f"  · {finding}")
-        _receipt(ticket_id, None, {"result": "refused-blocked"})
+        _receipt(ticket_id, None, {"result": "refused-blocked"}, receipt_path)
         return EXIT_REFUSED
 
     if any(change["kind"] == "reorder" for change in changes):
         print("⛔ 有顺序变更。安全组的优先级是数字，暂不支持整体重排；")
         print("   请把它拆成'删除 + 新增'两个 PR。")
-        _receipt(ticket_id, None, {"result": "refused-reorder"})
+        _receipt(ticket_id, None, {"result": "refused-reorder"}, receipt_path)
         return EXIT_REFUSED
 
     steps = _plan_steps(changes, spec)
@@ -191,7 +205,7 @@ def apply_live(
         model.identity(rule) for rule in observed["rules"]
     }:
         print("⚠ 云端在读取之后被改过，本次不写任何东西；请基于最新状态重跑。")
-        _receipt(ticket_id, None, {"result": "state-changed"})
+        _receipt(ticket_id, None, {"result": "state-changed"}, receipt_path)
         return EXIT_STATE_CHANGED
 
     try:
@@ -204,7 +218,7 @@ def apply_live(
             _call(client, ecs, rule["direction"], action, fields)
     except Exception as exc:
         print(f"✗ 写入失败：{exc}")
-        _receipt(ticket_id, None, {"result": "write-failed", "error": str(exc)[:300]})
+        _receipt(ticket_id, None, {"result": "write-failed", "error": str(exc)[:300]}, receipt_path)
         return EXIT_WRITE_FAILED
 
     # 读回校验：写完必须和 Git 一致，否则不算成功
@@ -216,7 +230,7 @@ def apply_live(
         if time.time() > deadline:
             leftover = len(model.diff(spec, after))
             print(f"✗ 写入后仍未收敛，还剩 {leftover} 处差异")
-            _receipt(ticket_id, None, {"result": "not-converged", "leftover": leftover})
+            _receipt(ticket_id, None, {"result": "not-converged", "leftover": leftover}, receipt_path)
             return EXIT_NOT_CONVERGED
         time.sleep(1)
 
@@ -229,5 +243,6 @@ def apply_live(
             "applied": len(steps),
             "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         },
+        receipt_path,
     )
     return EXIT_OK

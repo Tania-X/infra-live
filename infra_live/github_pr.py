@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 import urllib.error
 import urllib.request
 
@@ -103,3 +104,55 @@ def get_pull_state(repo: str, number: int, token: str) -> dict:
         "merged_by": (pr.get("merged_by") or {}).get("login"),
         "merged_at": pr.get("merged_at"),
     }
+
+
+RECEIPT_MARKER = "infra-live:receipt"
+TICKET_PATTERN = re.compile(r"Ticket:\s*(p-\d{8}-\d{3})")
+_BOT_LOGINS = {"github-actions[bot]"}
+
+
+def find_pull_for_commit(repo: str, sha: str, token: str) -> dict | None:
+    """从 commit 反查它属于哪个 PR（push 事件里拿不到 PR 号）。"""
+    pulls = _request("GET", f"/repos/{repo}/commits/{sha}/pulls", token)
+    return pulls[0] if pulls else None
+
+
+def post_comment(repo: str, number: int, body: str, token: str) -> dict:
+    return _request("POST", f"/repos/{repo}/issues/{number}/comments", token, {"body": body})
+
+
+def list_comments(repo: str, number: int, token: str) -> list[dict]:
+    return _request("GET", f"/repos/{repo}/issues/{number}/comments?per_page=100", token)
+
+
+def list_closed_pulls(repo: str, token: str, limit: int = 30) -> list[dict]:
+    return _request(
+        "GET",
+        f"/repos/{repo}/pulls?state=closed&sort=updated&direction=desc&per_page={limit}",
+        token,
+    )
+
+
+def ticket_from_body(body: str | None) -> str | None:
+    match = TICKET_PATTERN.search(body or "")
+    return match.group(1) if match else None
+
+
+def parse_receipt(comments: list[dict]) -> dict | None:
+    """从评论里找回执。只认机器人发的，人写的标记一律不认。"""
+    for comment in reversed(comments):
+        login = (comment.get("user") or {}).get("login", "")
+        if login not in _BOT_LOGINS:
+            continue
+        match = re.search(
+            r"<!--\s*" + RECEIPT_MARKER + r"\s+(\{.*?\})\s*-->",
+            comment.get("body") or "",
+            re.S,
+        )
+        if not match:
+            continue
+        try:
+            return json.loads(match.group(1))
+        except ValueError:
+            continue
+    return None
