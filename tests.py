@@ -1250,6 +1250,15 @@ def test_proposals_list_is_summary_only():
     }
 
 
+# 60. 契约：仓库里的 openapi.json 必须和代码一致
+def test_openapi_json_is_in_sync():
+    from fastapi.testclient import TestClient
+    from infra_live.service import app
+
+    committed = json.loads(Path("openapi.json").read_text(encoding="utf-8"))
+    assert committed == app.openapi(), "openapi.json 过期了：infra-live openapi > openapi.json"
+
+
 def main():
     # 测试不要写进本地的 .audit/traces.db：给整轮跑一个临时库
     os.environ.setdefault("INFRA_LIVE_TRACES", str(Path(tempfile.mkdtemp()) / "traces.db"))

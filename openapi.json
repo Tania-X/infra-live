@@ -1,0 +1,2495 @@
+{
+  "components": {
+    "schemas": {
+      "AddChange": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "add",
+            "title": "Kind",
+            "type": "string"
+          },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          },
+          "rule": {
+            "$ref": "#/components/schemas/RuleOut"
+          }
+        },
+        "required": [
+          "kind",
+          "rule",
+          "position"
+        ],
+        "title": "AddChange",
+        "type": "object"
+      },
+      "AuditFindingOut": {
+        "additionalProperties": false,
+        "properties": {
+          "level": {
+            "enum": [
+              "低",
+              "中",
+              "高",
+              "禁止合并"
+            ],
+            "title": "Level",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "level",
+          "reason"
+        ],
+        "title": "AuditFindingOut",
+        "type": "object"
+      },
+      "ChatMessageIn": {
+        "properties": {
+          "content": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Content",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "user",
+              "assistant"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "content"
+        ],
+        "title": "ChatMessageIn",
+        "type": "object"
+      },
+      "ChatOut": {
+        "additionalProperties": false,
+        "properties": {
+          "proposal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProposalOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reply": {
+            "title": "Reply",
+            "type": "string"
+          },
+          "tool_calls": {
+            "description": "这次用到的工具名，按顺序",
+            "items": {
+              "type": "string"
+            },
+            "title": "Tool Calls",
+            "type": "array"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "本地 trace id，可在 /traces 里看",
+            "title": "Trace Id"
+          },
+          "trace_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "配了 Langfuse 时给出 trace 链接",
+            "title": "Trace Url"
+          }
+        },
+        "required": [
+          "reply",
+          "tool_calls"
+        ],
+        "title": "ChatOut",
+        "type": "object"
+      },
+      "ChatRequest": {
+        "properties": {
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/ChatMessageIn"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Messages",
+            "type": "array"
+          },
+          "open_pr": {
+            "default": false,
+            "description": "模型给出提案后，直接开 PR",
+            "title": "Open Pr",
+            "type": "boolean"
+          },
+          "target": {
+            "examples": [
+              "aliyun/cn-hangzhou/web-sg"
+            ],
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target",
+          "messages"
+        ],
+        "title": "ChatRequest",
+        "type": "object"
+      },
+      "Governance": {
+        "additionalProperties": false,
+        "properties": {
+          "recent": {
+            "items": {
+              "$ref": "#/components/schemas/ReconcileEvent"
+            },
+            "title": "Recent",
+            "type": "array"
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/GovernanceTarget"
+            },
+            "title": "Targets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "targets",
+          "recent"
+        ],
+        "title": "Governance",
+        "type": "object"
+      },
+      "GovernanceTarget": {
+        "additionalProperties": false,
+        "properties": {
+          "converged": {
+            "title": "Converged",
+            "type": "boolean"
+          },
+          "drift": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "add/remove/modify/reorder 各几处",
+            "title": "Drift",
+            "type": "object"
+          },
+          "last": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReconcileEvent"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "台账里这个目标最近一次对账"
+          },
+          "risk": {
+            "enum": [
+              "低",
+              "中",
+              "高",
+              "禁止合并"
+            ],
+            "title": "Risk",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target",
+          "drift",
+          "risk",
+          "converged"
+        ],
+        "title": "GovernanceTarget",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HealthOut": {
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "HealthOut",
+        "type": "object"
+      },
+      "ModifyChange": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "$ref": "#/components/schemas/RuleOut"
+          },
+          "before": {
+            "$ref": "#/components/schemas/RuleOut"
+          },
+          "kind": {
+            "const": "modify",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "before",
+          "after"
+        ],
+        "title": "ModifyChange",
+        "type": "object"
+      },
+      "ProposalOut": {
+        "additionalProperties": false,
+        "properties": {
+          "changes": {
+            "description": "提案 vs 云端的差异",
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "add": "#/components/schemas/AddChange",
+                  "modify": "#/components/schemas/ModifyChange",
+                  "remove": "#/components/schemas/RemoveChange",
+                  "reorder": "#/components/schemas/ReorderChange"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/AddChange"
+                },
+                {
+                  "$ref": "#/components/schemas/RemoveChange"
+                },
+                {
+                  "$ref": "#/components/schemas/ModifyChange"
+                },
+                {
+                  "$ref": "#/components/schemas/ReorderChange"
+                }
+              ]
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "diff": {
+            "description": "统一 diff：当前文件 → 提案文件",
+            "title": "Diff",
+            "type": "string"
+          },
+          "intent": {
+            "additionalProperties": true,
+            "description": "模型输出的意图，已过 schema 校验",
+            "title": "Intent",
+            "type": "object"
+          },
+          "noop": {
+            "default": false,
+            "description": "提案和 Git 现有内容一致，不会产生文件变更",
+            "title": "Noop",
+            "type": "boolean"
+          },
+          "pr": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "open_pr=true 时返回 PR 链接",
+            "title": "Pr"
+          },
+          "pr_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "开 PR 失败时的原因",
+            "title": "Pr Error"
+          },
+          "risk": {
+            "$ref": "#/components/schemas/RiskOut"
+          },
+          "ticket_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "提案的身份证，形如 p-20261130-001",
+            "title": "Ticket Id"
+          },
+          "yaml": {
+            "description": "这份提案会写入的完整 YAML",
+            "title": "Yaml",
+            "type": "string"
+          }
+        },
+        "required": [
+          "intent",
+          "yaml",
+          "diff",
+          "changes",
+          "risk"
+        ],
+        "title": "ProposalOut",
+        "type": "object"
+      },
+      "ProposalRequest": {
+        "examples": [
+          {
+            "open_pr": false,
+            "target": "aliyun/cn-hangzhou/web-sg",
+            "text": "把 443 收窄到公司网段"
+          }
+        ],
+        "properties": {
+          "open_pr": {
+            "default": false,
+            "description": "是否直接开 PR（写 Git，不碰云）",
+            "title": "Open Pr",
+            "type": "boolean"
+          },
+          "target": {
+            "examples": [
+              "aliyun/cn-hangzhou/web-sg"
+            ],
+            "title": "Target",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target",
+          "text"
+        ],
+        "title": "ProposalRequest",
+        "type": "object"
+      },
+      "ProposalResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "changes": {
+            "description": "提案 vs 云端的差异",
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "add": "#/components/schemas/AddChange",
+                  "modify": "#/components/schemas/ModifyChange",
+                  "remove": "#/components/schemas/RemoveChange",
+                  "reorder": "#/components/schemas/ReorderChange"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/AddChange"
+                },
+                {
+                  "$ref": "#/components/schemas/RemoveChange"
+                },
+                {
+                  "$ref": "#/components/schemas/ModifyChange"
+                },
+                {
+                  "$ref": "#/components/schemas/ReorderChange"
+                }
+              ]
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "diff": {
+            "description": "统一 diff：当前文件 → 提案文件",
+            "title": "Diff",
+            "type": "string"
+          },
+          "intent": {
+            "additionalProperties": true,
+            "description": "模型输出的意图，已过 schema 校验",
+            "title": "Intent",
+            "type": "object"
+          },
+          "noop": {
+            "default": false,
+            "description": "提案和 Git 现有内容一致，不会产生文件变更",
+            "title": "Noop",
+            "type": "boolean"
+          },
+          "pr": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "open_pr=true 时返回 PR 链接",
+            "title": "Pr"
+          },
+          "pr_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "开 PR 失败时的原因",
+            "title": "Pr Error"
+          },
+          "risk": {
+            "$ref": "#/components/schemas/RiskOut"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          },
+          "ticket_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "提案的身份证，形如 p-20261130-001",
+            "title": "Ticket Id"
+          },
+          "yaml": {
+            "description": "这份提案会写入的完整 YAML",
+            "title": "Yaml",
+            "type": "string"
+          }
+        },
+        "required": [
+          "intent",
+          "yaml",
+          "diff",
+          "changes",
+          "risk",
+          "target"
+        ],
+        "title": "ProposalResponse",
+        "type": "object"
+      },
+      "ReconcileEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "applied": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applied"
+          },
+          "at": {
+            "title": "At",
+            "type": "string"
+          },
+          "cloud": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "这次读的数据源",
+            "title": "Cloud"
+          },
+          "decision": {
+            "description": "converged / report / heal / refused-* / throttled",
+            "title": "Decision",
+            "type": "string"
+          },
+          "drift": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Drift"
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms"
+          },
+          "event": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "总是 reconcile",
+            "title": "Event"
+          },
+          "policy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Policy"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result"
+          },
+          "risk": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risk"
+          },
+          "spec": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spec"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          }
+        },
+        "required": [
+          "at",
+          "decision"
+        ],
+        "title": "ReconcileEvent",
+        "type": "object"
+      },
+      "RemoveChange": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "remove",
+            "title": "Kind",
+            "type": "string"
+          },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          },
+          "rule": {
+            "$ref": "#/components/schemas/RuleOut"
+          }
+        },
+        "required": [
+          "kind",
+          "rule",
+          "position"
+        ],
+        "title": "RemoveChange",
+        "type": "object"
+      },
+      "ReorderChange": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "items": {
+              "$ref": "#/components/schemas/RuleOut"
+            },
+            "title": "After",
+            "type": "array"
+          },
+          "before": {
+            "items": {
+              "$ref": "#/components/schemas/RuleOut"
+            },
+            "title": "Before",
+            "type": "array"
+          },
+          "kind": {
+            "const": "reorder",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "before",
+          "after"
+        ],
+        "title": "ReorderChange",
+        "type": "object"
+      },
+      "RiskOut": {
+        "additionalProperties": false,
+        "properties": {
+          "findings": {
+            "description": "每条风险一句话，可能为空（无风险）",
+            "items": {
+              "type": "string"
+            },
+            "title": "Findings",
+            "type": "array"
+          },
+          "level": {
+            "enum": [
+              "低",
+              "中",
+              "高",
+              "禁止合并"
+            ],
+            "title": "Level",
+            "type": "string"
+          }
+        },
+        "required": [
+          "level",
+          "findings"
+        ],
+        "title": "RiskOut",
+        "type": "object"
+      },
+      "RuleOut": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "accept",
+              "drop"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "direction": {
+            "description": "ingress=入方向，egress=出方向",
+            "enum": [
+              "ingress",
+              "egress"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "title": "Note",
+            "type": "string"
+          },
+          "peer": {
+            "description": "对端：入方向是来源，出方向是目的",
+            "examples": [
+              "203.0.113.0/24"
+            ],
+            "title": "Peer",
+            "type": "string"
+          },
+          "ports": {
+            "description": "单端口或区间；ICMP 为 any",
+            "examples": [
+              "443/443",
+              "any"
+            ],
+            "title": "Ports",
+            "type": "string"
+          },
+          "protocol": {
+            "enum": [
+              "tcp",
+              "udp",
+              "icmp",
+              "icmpv6",
+              "gre",
+              "all"
+            ],
+            "title": "Protocol",
+            "type": "string"
+          }
+        },
+        "required": [
+          "direction",
+          "protocol",
+          "ports",
+          "peer",
+          "action"
+        ],
+        "title": "RuleOut",
+        "type": "object"
+      },
+      "SpanOut": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "title": "At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "input": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "description": "任意 JSON：模型输入或工具入参",
+            "title": "Input"
+          },
+          "latency_ms": {
+            "title": "Latency Ms",
+            "type": "integer"
+          },
+          "level": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "output": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "description": "任意 JSON：模型输出或工具返回",
+            "title": "Output"
+          },
+          "type": {
+            "description": "generation / tool / span",
+            "title": "Type",
+            "type": "string"
+          },
+          "usage": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "token 用量，只有 generation 有",
+            "title": "Usage"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "type",
+          "latency_ms",
+          "at"
+        ],
+        "title": "SpanOut",
+        "type": "object"
+      },
+      "TargetDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "audit": {
+            "description": "现状本身的风险（和差异无关）",
+            "items": {
+              "$ref": "#/components/schemas/AuditFindingOut"
+            },
+            "title": "Audit",
+            "type": "array"
+          },
+          "changes": {
+            "description": "期望 vs 现状的差异",
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "add": "#/components/schemas/AddChange",
+                  "modify": "#/components/schemas/ModifyChange",
+                  "remove": "#/components/schemas/RemoveChange",
+                  "reorder": "#/components/schemas/ReorderChange"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/AddChange"
+                },
+                {
+                  "$ref": "#/components/schemas/RemoveChange"
+                },
+                {
+                  "$ref": "#/components/schemas/ModifyChange"
+                },
+                {
+                  "$ref": "#/components/schemas/ReorderChange"
+                }
+              ]
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "desired": {
+            "description": "Git 里的期望状态",
+            "items": {
+              "$ref": "#/components/schemas/RuleOut"
+            },
+            "title": "Desired",
+            "type": "array"
+          },
+          "observed": {
+            "description": "云端现状",
+            "items": {
+              "$ref": "#/components/schemas/RuleOut"
+            },
+            "title": "Observed",
+            "type": "array"
+          },
+          "risk": {
+            "$ref": "#/components/schemas/RiskOut",
+            "description": "这些差异的风险"
+          },
+          "source": {
+            "description": "snapshot=本地快照；live=刚读的云端",
+            "enum": [
+              "snapshot",
+              "live"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "target": {
+            "examples": [
+              "aliyun/cn-hangzhou/web-sg"
+            ],
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target",
+          "source",
+          "desired",
+          "observed",
+          "changes",
+          "risk",
+          "audit"
+        ],
+        "title": "TargetDetail",
+        "type": "object"
+      },
+      "TargetSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "path": {
+            "description": "期望状态文件路径",
+            "title": "Path",
+            "type": "string"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "region": {
+            "title": "Region",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "region",
+          "name",
+          "path"
+        ],
+        "title": "TargetSummary",
+        "type": "object"
+      },
+      "TicketDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "title": "At",
+            "type": "string"
+          },
+          "branch": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branch"
+          },
+          "changes": {
+            "default": [],
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "add": "#/components/schemas/AddChange",
+                  "modify": "#/components/schemas/ModifyChange",
+                  "remove": "#/components/schemas/RemoveChange",
+                  "reorder": "#/components/schemas/ReorderChange"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/AddChange"
+                },
+                {
+                  "$ref": "#/components/schemas/RemoveChange"
+                },
+                {
+                  "$ref": "#/components/schemas/ModifyChange"
+                },
+                {
+                  "$ref": "#/components/schemas/ReorderChange"
+                }
+              ]
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "diff": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Diff"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "intent": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Intent"
+          },
+          "investigation": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "生成提案时看到的现状摘要",
+            "title": "Investigation"
+          },
+          "merged_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Merged At"
+          },
+          "merged_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Merged By"
+          },
+          "merged_sha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Merged Sha"
+          },
+          "noop": {
+            "default": false,
+            "description": "这份提案不会改动文件",
+            "title": "Noop",
+            "type": "boolean"
+          },
+          "pr": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pr"
+          },
+          "repo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "PR 在哪个仓库",
+            "title": "Repo"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "apply 的回执",
+            "title": "Result"
+          },
+          "risk": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risk"
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "pr_open",
+              "merged",
+              "applied",
+              "closed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trace Id"
+          },
+          "utterance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "用户原话",
+            "title": "Utterance"
+          },
+          "yaml": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Yaml"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "status"
+        ],
+        "title": "TicketDetail",
+        "type": "object"
+      },
+      "TicketSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "title": "At",
+            "type": "string"
+          },
+          "branch": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branch"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "noop": {
+            "default": false,
+            "description": "这份提案不会改动文件",
+            "title": "Noop",
+            "type": "boolean"
+          },
+          "pr": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pr"
+          },
+          "repo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "PR 在哪个仓库",
+            "title": "Repo"
+          },
+          "risk": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risk"
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "pr_open",
+              "merged",
+              "applied",
+              "closed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trace Id"
+          },
+          "utterance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "用户原话",
+            "title": "Utterance"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "status"
+        ],
+        "title": "TicketSummary",
+        "type": "object"
+      },
+      "TraceDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "title": "At",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "has_proposal": {
+            "title": "Has Proposal",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "input_preview": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "用户那句话，截断到 300 字",
+            "title": "Input Preview"
+          },
+          "latency_ms": {
+            "title": "Latency Ms",
+            "type": "integer"
+          },
+          "reply_preview": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reply Preview"
+          },
+          "risk": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risk"
+          },
+          "spans": {
+            "items": {
+              "$ref": "#/components/schemas/SpanOut"
+            },
+            "title": "Spans",
+            "type": "array"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          },
+          "tools": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tools",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "tools",
+          "has_proposal",
+          "latency_ms",
+          "spans"
+        ],
+        "title": "TraceDetail",
+        "type": "object"
+      },
+      "TraceSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "title": "At",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "has_proposal": {
+            "title": "Has Proposal",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "input_preview": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "用户那句话，截断到 300 字",
+            "title": "Input Preview"
+          },
+          "latency_ms": {
+            "title": "Latency Ms",
+            "type": "integer"
+          },
+          "reply_preview": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reply Preview"
+          },
+          "risk": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risk"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          },
+          "tools": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tools",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "tools",
+          "has_proposal",
+          "latency_ms"
+        ],
+        "title": "TraceSummary",
+        "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "description": "用 Git 管理云资源：AI 只提议，Git 审批，CI 执行。本服务不执行。",
+    "title": "infra-live",
+    "version": "0.5.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/chat": {
+      "post": {
+        "operationId": "chat_endpoint_chat_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response 400 Chat Endpoint Chat Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "请求不合法"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response 404 Chat Endpoint Chat Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "目标不存在"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response 409 Chat Endpoint Chat Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "读取不完整，不能给结论"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response 422 Chat Endpoint Chat Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "意图不合规"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response 502 Chat Endpoint Chat Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "云端读取失败"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response 503 Chat Endpoint Chat Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "缺少模型或 GitHub 凭证"
+          }
+        },
+        "summary": "和运维助手对话（只有读现状、产提案两个工具）",
+        "tags": [
+          "对话"
+        ]
+      }
+    },
+    "/governance": {
+      "get": {
+        "description": "治理视图：每个目标现在漂没漂，以及台账里最近发生了什么。",
+        "operationId": "governance_governance_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Governance"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "漂移概览与最近的对账记录",
+        "tags": [
+          "治理"
+        ]
+      }
+    },
+    "/health": {
+      "get": {
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "健康检查",
+        "tags": [
+          "系统"
+        ]
+      }
+    },
+    "/proposals": {
+      "get": {
+        "operationId": "list_proposals_proposals_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TicketSummary"
+                  },
+                  "title": "Response List Proposals Proposals Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "提案历史",
+        "tags": [
+          "提案"
+        ]
+      },
+      "post": {
+        "operationId": "create_proposal_proposals_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProposalRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProposalResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response 400 Create Proposal Proposals Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "请求不合法"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response 404 Create Proposal Proposals Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "目标不存在"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response 409 Create Proposal Proposals Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "读取不完整，不能给结论"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response 422 Create Proposal Proposals Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "意图不合规"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response 502 Create Proposal Proposals Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "云端读取失败"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response 503 Create Proposal Proposals Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "缺少模型或 GitHub 凭证"
+          }
+        },
+        "summary": "一句话生成提案（写 Git，不碰云）",
+        "tags": [
+          "提案"
+        ]
+      }
+    },
+    "/proposals/sync": {
+      "post": {
+        "description": "手动同步：本仓库 PR 状态 + 部署仓回执。",
+        "operationId": "sync_proposals_proposals_sync_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TicketSummary"
+                  },
+                  "title": "Response Sync Proposals Proposals Sync Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "手动同步 PR 状态与部署回执",
+        "tags": [
+          "提案"
+        ]
+      }
+    },
+    "/proposals/{ticket_id}": {
+      "get": {
+        "operationId": "get_proposal_proposals__ticket_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ticket_id",
+            "required": true,
+            "schema": {
+              "title": "Ticket Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response 400 Get Proposal Proposals  Ticket Id  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "请求不合法"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response 404 Get Proposal Proposals  Ticket Id  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "目标不存在"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response 409 Get Proposal Proposals  Ticket Id  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "读取不完整，不能给结论"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response 422 Get Proposal Proposals  Ticket Id  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "意图不合规"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response 502 Get Proposal Proposals  Ticket Id  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "云端读取失败"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response 503 Get Proposal Proposals  Ticket Id  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "缺少模型或 GitHub 凭证"
+          }
+        },
+        "summary": "单张 ticket 的完整链路",
+        "tags": [
+          "提案"
+        ]
+      }
+    },
+    "/proposals/{ticket_id}/pr": {
+      "post": {
+        "operationId": "open_pr_proposals__ticket_id__pr_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ticket_id",
+            "required": true,
+            "schema": {
+              "title": "Ticket Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response 400 Open Pr Proposals  Ticket Id  Pr Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "请求不合法"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response 404 Open Pr Proposals  Ticket Id  Pr Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "目标不存在"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response 409 Open Pr Proposals  Ticket Id  Pr Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "读取不完整，不能给结论"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response 422 Open Pr Proposals  Ticket Id  Pr Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "意图不合规"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response 502 Open Pr Proposals  Ticket Id  Pr Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "云端读取失败"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response 503 Open Pr Proposals  Ticket Id  Pr Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "缺少模型或 GitHub 凭证"
+          }
+        },
+        "summary": "给草稿开 PR（已开过则复用）",
+        "tags": [
+          "提案"
+        ]
+      }
+    },
+    "/targets": {
+      "get": {
+        "operationId": "targets_targets_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TargetSummary"
+                  },
+                  "title": "Response Targets Targets Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "列出所有被管理的目标",
+        "tags": [
+          "资源"
+        ]
+      }
+    },
+    "/targets/{provider}/{region}/{name}": {
+      "get": {
+        "operationId": "target_targets__provider___region___name__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider",
+            "required": true,
+            "schema": {
+              "title": "Provider",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "region",
+            "required": true,
+            "schema": {
+              "title": "Region",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "live",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Live",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TargetDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response 400 Target Targets  Provider   Region   Name  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "请求不合法"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response 404 Target Targets  Provider   Region   Name  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "目标不存在"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response 409 Target Targets  Provider   Region   Name  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "读取不完整，不能给结论"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response 422 Target Targets  Provider   Region   Name  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "意图不合规"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response 502 Target Targets  Provider   Region   Name  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "云端读取失败"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response 503 Target Targets  Provider   Region   Name  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "缺少模型或 GitHub 凭证"
+          }
+        },
+        "summary": "一个目标的期望、现状、差异和巡检结论",
+        "tags": [
+          "资源"
+        ]
+      }
+    },
+    "/traces": {
+      "get": {
+        "operationId": "traces_traces_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TraceSummary"
+                  },
+                  "title": "Response Traces Traces Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "最近的对话 trace",
+        "tags": [
+          "观测"
+        ]
+      }
+    },
+    "/traces/{trace_id}": {
+      "get": {
+        "operationId": "trace_detail_traces__trace_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trace_id",
+            "required": true,
+            "schema": {
+              "title": "Trace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TraceDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response 400 Trace Detail Traces  Trace Id  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "请求不合法"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response 404 Trace Detail Traces  Trace Id  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "目标不存在"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response 409 Trace Detail Traces  Trace Id  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "读取不完整，不能给结论"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response 422 Trace Detail Traces  Trace Id  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "意图不合规"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response 502 Trace Detail Traces  Trace Id  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "云端读取失败"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response 503 Trace Detail Traces  Trace Id  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "缺少模型或 GitHub 凭证"
+          }
+        },
+        "summary": "单条 trace 的 span 树",
+        "tags": [
+          "观测"
+        ]
+      }
+    }
+  }
+}

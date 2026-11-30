@@ -2,7 +2,8 @@
 
 服务默认跑在 `http://127.0.0.1:8000`。机器可读的版本在 `/openapi.json`，交互式文档在 `/docs`。
 
-**以 `/openapi.json` 为准。** 这份文档解释"为什么"，字段形状看 OpenAPI。响应模型是
+**以 `/openapi.json` 为准。** 服务起来后 `/docs` 是 Swagger UI、`/redoc` 是 ReDoc，
+可以直接在浏览器里试接口。前端类型由 `openapi.json` 生成（`cd web && npm run gen:api`），不要手写。 这份文档解释"为什么"，字段形状看 OpenAPI。响应模型是
 `extra="forbid"`：handler 多返回字段会直接 500，避免"字段被静默丢掉"（`pr` / `ticket_id` /
 `repo` 都踩过）。
 
