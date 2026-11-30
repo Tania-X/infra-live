@@ -415,6 +415,8 @@ infra-live serve
 - `INFRA_LIVE_ROOT`：被管理的仓库（`envs/`、`current.json` 从这读），默认当前目录
 - 界面永远从代码仓的 `web/dist` 出，不需要复制
 - 不设这些变量时就是原来的演示模式（`web-sg`）
+- **服务读的是本地 checkout**：部署仓要跟上远端（`git pull`），否则页面显示的是旧状态；
+  `current.json` 也要重新生成，或用页面上的「刷新（实时）」
 
 ## 部署
 

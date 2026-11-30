@@ -25,7 +25,7 @@ cd web && npm install && npm run build
 
 `plan` 判"这次改得对不对"，`audit` 判"现在安不安全"——两个问题，两套输出，共用一套风险规则（`plan.judge_rule`）。
 
-**状态**：v0.4.0。阿里云只读已联调；写路径只到假云端（`demos/cloud.json`）。真实写权限刻意没有申请——见下方红线。
+**状态**：v0.5.0。阿里云只读已联调；写路径只到假云端（`demos/cloud.json`）。真实写权限刻意没有申请——见下方红线。
 
 ## Hard constraints（不要重新引入）
 
