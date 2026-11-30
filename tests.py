@@ -918,6 +918,98 @@ def test_ticket_open_pr_without_token(tmp_path):
             os.environ["INFRA_LIVE_PROPOSALS"] = old
 
 
+# 46. 调查留证：生成提案时看到的现状能存回来
+def test_ticket_keeps_investigation(tmp_path):
+    import os
+
+    old = os.environ.get("INFRA_LIVE_PROPOSALS")
+    os.environ["INFRA_LIVE_PROPOSALS"] = str(tmp_path / "p.db")
+    try:
+        ticket = tickets.create(
+            target="aliyun/cn-hangzhou/web-sg",
+            utterance="收窄 22",
+            intent={"op": "set"},
+            yaml="name: x\nrules: []\n",
+            diff="--- 当前\n+++ 提案\n",
+            changes=[],
+            risk="低",
+            investigation={"audit": ["[高] 22/22 对全网开放"], "observed": 3, "desired": 3},
+        )
+        stored = tickets.get(ticket["id"])["investigation"]
+        assert stored["audit"] == ["[高] 22/22 对全网开放"]
+        assert stored["observed"] == 3
+    finally:
+        if old is None:
+            os.environ.pop("INFRA_LIVE_PROPOSALS", None)
+        else:
+            os.environ["INFRA_LIVE_PROPOSALS"] = old
+
+
+# 47. 发布回执：apply --ticket 成功后 ticket 变 applied 并记下结果
+def test_apply_writes_receipt_to_ticket(tmp_path):
+    import os
+
+    old = os.environ.get("INFRA_LIVE_PROPOSALS")
+    os.environ["INFRA_LIVE_PROPOSALS"] = str(tmp_path / "p.db")
+    try:
+        cloud = tmp_path / "cloud.json"
+        cloud.write_text(Path("current.json").read_text(encoding="utf-8"), encoding="utf-8")
+        ticket = tickets.create(
+            target="aliyun/cn-hangzhou/web-sg",
+            utterance="收窄 22 和 443",
+            intent={"op": "set"},
+            yaml="name: x\nrules: []\n",
+            diff="--- 当前\n+++ 提案\n",
+            changes=[],
+            risk="低",
+        )
+
+        code = apply.main([
+            "apply", "--spec", write_spec(tmp_path), "--cloud", str(cloud),
+            "--audit", str(tmp_path / "audit.jsonl"), "--ticket", ticket["id"],
+        ])
+
+        assert code == 0
+        after = tickets.get(ticket["id"])
+        assert after["status"] == "applied"
+        assert after["result"]["result"] == "applied"
+        assert after["result"]["applied"] == 2
+    finally:
+        if old is None:
+            os.environ.pop("INFRA_LIVE_PROPOSALS", None)
+        else:
+            os.environ["INFRA_LIVE_PROPOSALS"] = old
+
+
+# 48. 审批留痕：合入人、commit、时间都记下来
+def test_ticket_records_merge_info(tmp_path):
+    import os
+
+    old = os.environ.get("INFRA_LIVE_PROPOSALS")
+    os.environ["INFRA_LIVE_PROPOSALS"] = str(tmp_path / "p.db")
+    try:
+        ticket = tickets.create(
+            target="aliyun/cn-hangzhou/web-sg",
+            utterance="x",
+            intent={},
+            yaml="",
+            diff="--- a\n+++ b\n",
+            changes=[],
+            risk="低",
+        )
+        tickets.record_merge(ticket["id"], "abc123def", "Tania-X", "2026-11-30T00:00:00Z")
+        stored = tickets.get(ticket["id"])
+        assert stored["status"] == "merged"
+        assert stored["merged_sha"] == "abc123def"
+        assert stored["merged_by"] == "Tania-X"
+        assert stored["merged_at"] == "2026-11-30T00:00:00Z"
+    finally:
+        if old is None:
+            os.environ.pop("INFRA_LIVE_PROPOSALS", None)
+        else:
+            os.environ["INFRA_LIVE_PROPOSALS"] = old
+
+
 def main():
     # 测试不要写进本地的 .audit/traces.db：给整轮跑一个临时库
     os.environ.setdefault("INFRA_LIVE_TRACES", str(Path(tempfile.mkdtemp()) / "traces.db"))

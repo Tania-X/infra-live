@@ -18,6 +18,7 @@ import difflib
 import json
 import os
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 import yaml
@@ -212,6 +213,7 @@ def create_proposal(request: ProposalRequest) -> dict:
 
     yaml_text = model.dump(updated)
     diff_text = _yaml_diff(model.dump(spec), yaml_text)
+    investigation = _summarise(_detail(spec, observed, request.target, "snapshot"))
     ticket = tickets.create(
         target=request.target,
         utterance=request.text,
@@ -220,6 +222,7 @@ def create_proposal(request: ProposalRequest) -> dict:
         diff=diff_text,
         changes=changes,
         risk=level,
+        investigation=investigation,
     )
     result = {
         "target": request.target,
@@ -243,14 +246,18 @@ def chat_endpoint(request: ChatRequest) -> dict:
     spec = _load_spec(provider, region, name)
     observed = _observe(provider, region, name, live=False)
 
+    captured: dict = {}
+
     def describe() -> dict:
         if observed["unsupported"]:
+            captured["investigation"] = {"unsupported": observed["unsupported"]}
             return {
                 "target": request.target,
                 "unsupported": observed["unsupported"],
                 "note": "读取不完整，不要据此下结论",
             }
         detail = _detail(spec, observed, request.target, "snapshot")
+        captured["investigation"] = _summarise(detail)
         detail.pop("source")
         return detail
 
@@ -310,6 +317,7 @@ def chat_endpoint(request: ChatRequest) -> dict:
             changes=proposal["changes"],
             risk=proposal["risk"]["level"],
             trace_id=local.id,
+            investigation=captured.get("investigation"),
         )
         proposal["ticket_id"] = ticket["id"]
         proposal["noop"] = not proposal.get("diff")
@@ -348,6 +356,22 @@ def trace_detail(trace_id: str) -> dict:
     if not record:
         raise HTTPException(404, "没有这条 trace")
     return record
+
+
+def _summarise(detail: dict) -> dict:
+    """把一次调查压成能存进 ticket 的小块：看到了什么、差在哪、什么风险。"""
+    drift = {
+        kind: sum(1 for change in detail["changes"] if change["kind"] == kind)
+        for kind in ("add", "remove", "modify", "reorder")
+    }
+    return {
+        "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "audit": detail["audit"],
+        "drift": drift,
+        "risk": detail["risk"]["level"],
+        "observed": len(detail["observed"]),
+        "desired": len(detail["desired"]),
+    }
 
 
 def _open_pr(ticket: dict) -> str:
@@ -413,7 +437,15 @@ def sync_proposals(limit: int = 50) -> list[dict]:
             state = github_pr.get_pull_state(repo, number, token or "")
         except Exception:
             continue
-        tickets.set_status(ticket["id"], "merged" if state["merged"] else "closed")
+        if state["merged"]:
+            tickets.record_merge(
+                ticket["id"],
+                state.get("merge_commit_sha"),
+                state.get("merged_by"),
+                state.get("merged_at"),
+            )
+        else:
+            tickets.set_status(ticket["id"], "closed")
     return tickets.list_all(limit)
 
 

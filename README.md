@@ -292,6 +292,26 @@ draft ──开 PR──► pr_open ──merge──► merged ──apply─�
 
 存在 `.audit/proposals.db`（SQLite）。`POST /proposals/sync` 或页面上的「同步 PR 状态」会刷新。
 
+ticket 详情页把五段链路画在一起：
+
+```
+需求 ──► 调查 ──► 方案 ──► 审批 ──► 结果
+```
+
+| 阶段 | 存了什么 | 谁写 |
+|---|---|---|
+| 需求 | 原话、目标、时间 | 创建时 |
+| 调查 | 模型下判断前看到的巡检结论、漂移、风险 | 生成提案时 |
+| 方案 | 意图、YAML、diff、PR | 生成 / 开 PR |
+| 审批 | 合入人、merge commit、时间 | `sync` 从 GitHub 取 |
+| 结果 | 执行是成是败、执行了几条 | `apply --ticket` |
+
+```bash
+infra-live apply --spec ... --cloud ... --ticket p-20261130-001
+# ✓ 已执行 2 条变更，读回校验：无差异
+# ticket p-20261130-001 → applied
+```
+
 ## 观测：本地 trace 库
 
 ![观测](docs/screenshot-observability.png)

@@ -219,3 +219,8 @@ class TicketDetail(TicketSummary):
     yaml: str | None = None
     diff: str | None = None
     changes: list[ChangeOut] = []
+    investigation: dict | None = None
+    result: dict | None = None
+    merged_sha: str | None = None
+    merged_by: str | None = None
+    merged_at: str | None = None
