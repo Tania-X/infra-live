@@ -10,6 +10,21 @@ const STATUS: Record<TicketStatus, string> = {
   closed: "已关闭",
 };
 
+const RESULT_LABEL: Record<string, string> = {
+  applied: "已生效",
+  "already-converged": "已一致",
+  "refused-unreadable": "被拒绝：读取不完整",
+  "refused-blocked": "被拒绝：存在禁止项",
+  "refused-reorder": "被拒绝：顺序变更",
+  "write-failed": "写入失败",
+  "not-converged": "写入后未收敛",
+  "state-changed": "云端被改动，未执行",
+};
+
+function resultLabel(result: string | undefined) {
+  return result ? (RESULT_LABEL[result] ?? result) : "已执行";
+}
+
 function time(at: string) {
   return at.replace("T", " ").replace("+00:00", "").slice(0, 19);
 }
@@ -132,7 +147,11 @@ export function ProposalsPage() {
               {
                 label: "调查",
                 done: !!detail.investigation,
-                text: detail.investigation?.at ? time(detail.investigation.at) : "未调查",
+                text: !detail.investigation
+                  ? "未调查"
+                  : detail.investigation.at
+                    ? time(detail.investigation.at)
+                    : "已调查",
               },
               {
                 label: "方案",
@@ -147,11 +166,7 @@ export function ProposalsPage() {
               {
                 label: "结果",
                 done: !!detail.result,
-                text: detail.result
-                  ? detail.result.result === "applied"
-                    ? "已生效"
-                    : detail.result.result ?? "已执行"
-                  : "未执行",
+                text: detail.result ? resultLabel(detail.result.result) : "未执行",
               },
             ];
             return (
@@ -208,9 +223,11 @@ export function ProposalsPage() {
               <p className="muted small">
                 {detail.result.result === "applied"
                   ? `已生效${detail.result.applied ? `，执行了 ${detail.result.applied} 条` : ""}`
-                  : detail.result.result === "partial-failure"
-                    ? `执行到第 ${(detail.result.applied ?? 0) + 1} 条失败：${detail.result.error ?? ""}`
-                    : detail.result.result ?? "已执行"}
+                  : detail.result.result === "already-converged"
+                    ? "云端已经和 Git 一致，这次没有实际改动"
+                    : detail.result.result === "partial-failure"
+                      ? `执行到第 ${(detail.result.applied ?? 0) + 1} 条失败：${detail.result.error ?? ""}`
+                      : resultLabel(detail.result.result)}
               </p>
             </>
           )}
