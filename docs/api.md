@@ -145,9 +145,12 @@
 | `GET /proposals?limit=50` | 提案列表（id、状态、风险、PR） |
 | `GET /proposals/{ticket_id}` | 详情：意图、YAML、diff、变更 |
 | `POST /proposals/{ticket_id}/pr` | 给草稿开 PR（已有 PR 会复用） |
-| `POST /proposals/sync` | 从 GitHub 同步 merged / closed |
+| `POST /proposals/sync` | 从 GitHub 同步 merged / closed，并记录合入人、commit、时间 |
 
 状态机：`draft → pr_open → merged → applied`，分支 `closed`。
+
+详情里还有链路字段：`investigation`（调查时看到的巡检结论与漂移）、
+`result`（apply 的回执）、`merged_by` / `merged_sha` / `merged_at`（审批留痕）。
 
 ## POST /chat
 

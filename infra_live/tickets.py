@@ -41,6 +41,11 @@ CREATE TABLE IF NOT EXISTS proposals (
     pr_url TEXT,
     branch TEXT,
     trace_id TEXT,
+    investigation_json TEXT,
+    result_json TEXT,
+    merged_sha TEXT,
+    merged_by TEXT,
+    merged_at TEXT,
     updated_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_proposals_at ON proposals(at DESC);
@@ -51,12 +56,26 @@ def _db_path() -> Path:
     return Path(os.environ.get("INFRA_LIVE_PROPOSALS", DEFAULT_DB))
 
 
+# 已有的库不会因为 CREATE TABLE IF NOT EXISTS 就多出新列，得手动补
+_EXTRA_COLUMNS = {
+    "investigation_json": "TEXT",
+    "result_json": "TEXT",
+    "merged_sha": "TEXT",
+    "merged_by": "TEXT",
+    "merged_at": "TEXT",
+}
+
+
 def _connect() -> sqlite3.Connection:
     path = _db_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path, timeout=5)
     conn.execute("PRAGMA journal_mode=WAL")
     conn.executescript(SCHEMA)
+    existing = {row[1] for row in conn.execute("PRAGMA table_info(proposals)")}
+    for name, decl in _EXTRA_COLUMNS.items():
+        if name not in existing:
+            conn.execute(f"ALTER TABLE proposals ADD COLUMN {name} {decl}")
     return conn
 
 
@@ -80,6 +99,11 @@ def _row_to_dict(row: sqlite3.Row) -> dict:
         "pr": row["pr_url"],
         "branch": row["branch"],
         "trace_id": row["trace_id"],
+        "investigation": json.loads(row["investigation_json"]) if row["investigation_json"] else None,
+        "result": json.loads(row["result_json"]) if row["result_json"] else None,
+        "merged_sha": row["merged_sha"],
+        "merged_by": row["merged_by"],
+        "merged_at": row["merged_at"],
     }
 
 
@@ -103,6 +127,7 @@ def create(
     changes: list[dict],
     risk: str,
     trace_id: str | None = None,
+    investigation: dict | None = None,
 ) -> dict:
     now = datetime.now(timezone.utc).isoformat(timespec="microseconds")
     with _connect() as conn:
@@ -110,8 +135,8 @@ def create(
         ticket_id = next_id(conn)
         conn.execute(
             "INSERT INTO proposals (id, at, target, utterance, intent_json, yaml, diff,"
-            " changes_json, risk, status, trace_id, updated_at)"
-            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            " changes_json, risk, status, trace_id, investigation_json, updated_at)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (
                 ticket_id,
                 now,
@@ -124,6 +149,7 @@ def create(
                 risk,
                 "draft",
                 trace_id,
+                _json(investigation),
                 now,
             ),
         )
@@ -154,6 +180,33 @@ def attach_pr(ticket_id: str, pr_url: str, branch: str) -> None:
             "UPDATE proposals SET status = 'pr_open', pr_url = ?, branch = ?, updated_at = ?"
             " WHERE id = ?",
             (pr_url, branch, now, ticket_id),
+        )
+
+
+def record_result(ticket_id: str, status: str | None, result: dict) -> None:
+    """执行回执：apply 干了什么、成没成。status 为 None 表示只记结果、不改状态。"""
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    with _connect() as conn:
+        if status is None:
+            conn.execute(
+                "UPDATE proposals SET result_json = ?, updated_at = ? WHERE id = ?",
+                (_json(result), now, ticket_id),
+            )
+        else:
+            conn.execute(
+                "UPDATE proposals SET status = ?, result_json = ?, updated_at = ? WHERE id = ?",
+                (status, _json(result), now, ticket_id),
+            )
+
+
+def record_merge(ticket_id: str, sha: str | None, by: str | None, at: str | None) -> None:
+    """审批留痕：谁、什么时候、合入的哪个 commit。"""
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    with _connect() as conn:
+        conn.execute(
+            "UPDATE proposals SET status = 'merged', merged_sha = ?, merged_by = ?,"
+            " merged_at = ?, updated_at = ? WHERE id = ?",
+            (sha, by, at, now, ticket_id),
         )
 
 

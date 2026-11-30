@@ -179,4 +179,16 @@ export interface TicketDetail extends TicketSummary {
   yaml: string | null;
   diff: string | null;
   changes: Change[];
+  investigation: {
+    at?: string;
+    audit?: (string | { level: string; reason: string })[];
+    drift?: Record<string, number>;
+    risk?: string;
+    observed?: number;
+    desired?: number;
+  } | null;
+  result: { result?: string; applied?: number; error?: string; leftover?: number } | null;
+  merged_sha: string | null;
+  merged_by: string | null;
+  merged_at: string | null;
 }

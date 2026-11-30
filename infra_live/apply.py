@@ -30,6 +30,7 @@ import yaml
 from . import model
 from . import plan
 from . import reader
+from . import tickets
 
 EXIT_APPLY_FAILED = 4
 EXIT_NOT_CONVERGED = 5
@@ -133,12 +134,29 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--cloud", default="demos/cloud.json", help="云端状态（现在是 JSON 文件）")
     parser.add_argument("--audit", default=DEFAULT_AUDIT, help="审计日志路径")
     parser.add_argument(
+        "--ticket",
+        default=None,
+        help="把执行回执写回这张 ticket（p-YYYYMMDD-NNN）",
+    )
+    parser.add_argument(
         "--fail-after",
         type=int,
         default=-1,
         help="执行到第 N 条之后故意失败（演示半失败，-1 表示不注入）",
     )
     return parser
+
+
+def _receipt(ticket_id: str | None, status: str | None, result: dict) -> None:
+    """有 ticket 就把回执落库；ticket 不存在不阻断执行。"""
+    if not ticket_id:
+        return
+    if tickets.get(ticket_id) is None:
+        print(f"⚠ ticket {ticket_id} 不存在，回执没记")
+        return
+    tickets.record_result(ticket_id, status, result)
+    if status:
+        print(f"ticket {ticket_id} → {status}")
 
 
 def main(argv: list[str]) -> int:
@@ -163,6 +181,7 @@ def main(argv: list[str]) -> int:
         entry |= {"result": "refused-unreadable", "unsupported": len(observed["unsupported"])}
         audit(audit_path, entry)
         print("\n".join(plan.unreadable_lines(observed)))
+        _receipt(args.ticket, None, {"result": "refused-unreadable"})
         return plan.EXIT_UNREADABLE
 
     changes = model.diff(spec, observed)
@@ -174,6 +193,7 @@ def main(argv: list[str]) -> int:
         entry |= {"result": "already-converged"}
         audit(audit_path, entry)
         print(f"已收敛：{cloud_path} 和 {spec_path} 没有差异")
+        _receipt(args.ticket, "applied", {"result": "already-converged"})
         return 0
 
     # 3. 禁止项就算被 merge 进来也不执行
@@ -197,6 +217,7 @@ def main(argv: list[str]) -> int:
         print("⚠ 云端在我们读取之后被改过，本次不写任何东西。")
         print("  另一个人（或另一个 apply）刚改过同一个目标；请基于最新状态重跑。")
         print(f"退出码 {EXIT_STATE_CHANGED}")
+        _receipt(args.ticket, None, {"result": "state-changed"})
         return EXIT_STATE_CHANGED
 
     if result == "partial-failure":
@@ -205,6 +226,7 @@ def main(argv: list[str]) -> int:
         print(f"✗ {outcome['error']}")
         print(f"已执行 {outcome['applied']}/{len(changes)} 条，当前状态已落盘；重跑会从剩下的继续。")
         print(f"退出码 {EXIT_APPLY_FAILED}")
+        _receipt(args.ticket, None, {"result": "partial-failure", "applied": outcome["applied"], "error": outcome["error"]})
         return EXIT_APPLY_FAILED
 
     if result == "not-converged":
@@ -212,11 +234,13 @@ def main(argv: list[str]) -> int:
         audit(audit_path, entry)
         print(f"✗ 执行完毕但未收敛，还剩 {outcome['leftover']} 处差异")
         print(f"退出码 {EXIT_NOT_CONVERGED}")
+        _receipt(args.ticket, None, {"result": "not-converged", "leftover": outcome["leftover"]})
         return EXIT_NOT_CONVERGED
 
     entry |= {"result": "applied", "applied": outcome["applied"]}
     audit(audit_path, entry)
     print(f"✓ 已执行 {outcome['applied']} 条变更，读回校验：无差异")
+    _receipt(args.ticket, "applied", {"result": "applied", "applied": outcome["applied"]})
     return 0
 
 
