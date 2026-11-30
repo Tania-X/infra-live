@@ -392,10 +392,16 @@ main 受保护，**改动一律走 PR**。`plan` 和 `web` 两个检查必须绿
 ```bash
 git switch -c feat/xxx
 # 改代码
+# 改了后端模型的话，重新导出契约和前端类型：
+#   infra-live openapi > openapi.json
+#   cd web && npm run gen:api
 git commit -m "feat(scope): 一句话"
 git push -u origin feat/xxx
 # 然后去 GitHub 开 PR
 ```
+
+接口调试：服务起来后打开 `/docs`（Swagger UI）或 `/redoc`。前端类型是
+`web/src/generated/api.d.ts`，由 `openapi.json` 生成，**不要手改**；没重新生成 CI 会红。
 
 版本用 tag（`v0.4.0`）。
 

@@ -39,6 +39,12 @@ jobs:
       - name: 行为测试
         run: python tests.py
 
+      # 改了后端模型却没重新导出 openapi.json，前端类型就会过期
+      - name: OpenAPI 没有漂移
+        run: |
+          infra-live openapi > /tmp/openapi.json
+          diff -u openapi.json /tmp/openapi.json
+
       # 对 envs/ 下每一份期望状态跑一次 plan，把结果攒成一份 Markdown
       - name: 生成 diff 报告
         id: plan

@@ -9,7 +9,7 @@ Python 3.11+ 包 `infra_live/`：用 Git 管理云防火墙。只依赖 `pyyaml`
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -e ".[aliyun,service,test]"
 .venv/bin/infra-live plan          # 期望 vs 现状
-.venv/bin/python tests.py          # 61 个测试函数，不用 pytest
+.venv/bin/python tests.py          # 62 个测试函数，不用 pytest
 cd web && npm install && npm run build
 ```
 
@@ -53,7 +53,7 @@ cd web && npm install && npm run build
 
 - `infra-live fmt --check` 和 `python tests.py` 必须绿。
 - 改风险规则 → `plan` 和 `audit` 同时生效（共用 `judge_rule`），并补测试。
-- 改 API → 同步 `api_models.py` 与 `docs/api.md`，否则前端类型会悄悄错。
+- 改 API → 跑 `infra-live openapi > openapi.json`，再 `cd web && npm run gen:api`；CI 会检查这两份生成物有没有漂移。
 - 改 reader / aliyun 映射 → 用真实响应验证，不要对着文档猜字段名（大写 `TCP`/`Accept`、IPv6 独立字段都是踩出来的）。
 - 改 UI → 重新生成 `docs/screenshot-*.png`。
 - 新增状态码 → 同步 README 的退出码表和 `docs/api.md`。

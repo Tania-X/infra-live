@@ -1,74 +1,56 @@
-// 和快照里的字段保持一致：snake_case，不在这里转驼峰，
-// 免得「后端改字段名、前端悄悄变空」这种问题。
+// 类型从 openapi.json 生成，不要手写。
+//   infra-live openapi > openapi.json
+//   npm run gen:api
+// 改 API 后没重新生成，CI 会把它打回。
 
-export type Level = "低" | "中" | "高" | "禁止合并";
+import type { components } from "./generated/api";
 
-export interface Rule {
-  direction: string;
-  protocol: string;
-  ports: string;
-  peer: string;
-  action: string;
-  note: string;
-}
+type S = components["schemas"];
 
+export type Level = S["RiskOut"]["level"];
+export type Rule = S["RuleOut"];
 export type Change =
-  | { kind: "add"; rule: Rule; position: number }
-  | { kind: "remove"; rule: Rule; position: number }
-  | { kind: "modify"; before: Rule; after: Rule }
-  | { kind: "reorder"; before: Rule[]; after: Rule[] };
+  | S["AddChange"]
+  | S["RemoveChange"]
+  | S["ModifyChange"]
+  | S["ReorderChange"];
+export type Risk = S["RiskOut"];
+export type AuditFinding = S["AuditFindingOut"];
+export type TargetSummary = S["TargetSummary"];
+export type TargetDetail = S["TargetDetail"];
+export type Proposal = S["ProposalOut"];
+export type ChatOut = S["ChatOut"];
+export type Msg = S["ChatMessageIn"];
+export type ReconcileEvent = S["ReconcileEvent"];
+export type GovernanceTarget = S["GovernanceTarget"];
+export type Governance = S["Governance"];
+export type SpanOut = S["SpanOut"];
+export type TraceSummary = S["TraceSummary"];
+export type TraceDetail = S["TraceDetail"];
+export type TicketStatus = S["TicketSummary"]["status"];
+export type TicketSummary = S["TicketSummary"];
 
-export interface Risk {
-  level: Level;
-  findings: string[];
+/** 契约里 investigation/result 是任意 JSON，前端这里给出已知形状，便于渲染。 */
+export interface Investigation {
+  at?: string;
+  audit?: (string | { level: string; reason: string })[];
+  drift?: Record<string, number>;
+  risk?: string;
+  observed?: number;
+  desired?: number;
 }
 
-export interface AuditFinding {
-  level: Level;
-  reason: string;
+export interface ApplyResult {
+  result?: string;
+  applied?: number;
+  error?: string;
+  leftover?: number;
 }
 
-export interface TargetSummary {
-  provider: string;
-  region: string;
-  name: string;
-  path: string;
-}
-
-export interface TargetDetail {
-  target: string;
-  source: "snapshot" | "live";
-  desired: Rule[];
-  observed: Rule[];
-  changes: Change[];
-  risk: Risk;
-  audit: AuditFinding[];
-}
-
-export interface Proposal {
-  ticket_id?: string | null;
-  noop?: boolean;
-  intent: Record<string, unknown>;
-  yaml: string;
-  diff: string;
-  changes: Change[];
-  risk: Risk;
-  pr?: string | null;
-  pr_error?: string | null;
-}
-
-export interface ChatOut {
-  reply: string;
-  tool_calls: string[];
-  proposal: Proposal | null;
-  trace_id?: string | null;
-  trace_url?: string | null;
-}
-
-export interface Msg {
-  role: "user" | "assistant";
-  content: string;
-}
+export type TicketDetail = Omit<S["TicketDetail"], "investigation" | "result"> & {
+  investigation: Investigation | null;
+  result: ApplyResult | null;
+};
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, {
@@ -102,94 +84,3 @@ export const api = {
       body: JSON.stringify({ target, messages, open_pr: openPr }),
     }),
 };
-
-
-export interface ReconcileEvent {
-  at: string;
-  target: string;
-  spec?: string | null;
-  policy?: string | null;
-  decision: string;
-  drift?: Record<string, number> | null;
-  risk?: string | null;
-  result?: string | null;
-  applied?: number | null;
-}
-
-export interface GovernanceTarget {
-  target: string;
-  drift: Record<string, number>;
-  risk: Level;
-  converged: boolean;
-  last: ReconcileEvent | null;
-}
-
-export interface Governance {
-  targets: GovernanceTarget[];
-  recent: ReconcileEvent[];
-}
-
-
-export interface SpanOut {
-  id: number;
-  name: string;
-  type: string;
-  model: string | null;
-  input: unknown;
-  output: unknown;
-  usage: { input?: number; output?: number } | null;
-  level: string | null;
-  latency_ms: number;
-  at: string;
-}
-
-export interface TraceSummary {
-  id: string;
-  at: string;
-  target: string | null;
-  input_preview: string | null;
-  reply_preview: string | null;
-  tools: string[];
-  risk: string | null;
-  has_proposal: boolean;
-  latency_ms: number;
-  error: string | null;
-}
-
-export interface TraceDetail extends TraceSummary {
-  spans: SpanOut[];
-}
-
-
-export type TicketStatus = "draft" | "pr_open" | "merged" | "applied" | "closed";
-
-export interface TicketSummary {
-  id: string;
-  noop: boolean;
-  at: string;
-  target: string | null;
-  utterance: string | null;
-  risk: string | null;
-  status: TicketStatus;
-  pr: string | null;
-  trace_id: string | null;
-}
-
-export interface TicketDetail extends TicketSummary {
-  intent: Record<string, unknown> | null;
-  yaml: string | null;
-  diff: string | null;
-  changes: Change[];
-  investigation: {
-    at?: string;
-    audit?: (string | { level: string; reason: string })[];
-    drift?: Record<string, number>;
-    risk?: string;
-    observed?: number;
-    desired?: number;
-  } | null;
-  result: { result?: string; applied?: number; error?: string; leftover?: number } | null;
-  merged_sha: string | null;
-  merged_by: string | null;
-  merged_at: string | null;
-}

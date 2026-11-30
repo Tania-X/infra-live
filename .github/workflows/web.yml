@@ -23,4 +23,9 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: npm ci --no-audit --no-fund
+      # 类型必须和 openapi.json 一致：改了契约没重新生成，这里会红
+      - name: 前端类型没有漂移
+        run: |
+          npm run gen:api
+          git diff --exit-code src/generated/api.d.ts
       - run: npm run build
