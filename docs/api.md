@@ -2,6 +2,27 @@
 
 服务默认跑在 `http://127.0.0.1:8000`。机器可读的版本在 `/openapi.json`，交互式文档在 `/docs`。
 
+**以 `/openapi.json` 为准。** 这份文档解释"为什么"，字段形状看 OpenAPI。响应模型是
+`extra="forbid"`：handler 多返回字段会直接 500，避免"字段被静默丢掉"（`pr` / `ticket_id` /
+`repo` 都踩过）。
+
+## 端点一览
+
+| Tag | 方法 | 路径 | 作用 |
+|---|---|---|---|
+| 系统 | GET | `/health` | 健康检查 |
+| 资源 | GET | `/targets` | 列出被管理的目标 |
+| 资源 | GET | `/targets/{provider}/{region}/{name}` | 期望、现状、差异、巡检；`?live=true` 直读云端 |
+| 提案 | POST | `/proposals` | 一句话生成提案（写 Git，不碰云） |
+| 提案 | GET | `/proposals` | 提案历史（摘要字段） |
+| 提案 | GET | `/proposals/{ticket_id}` | 单张 ticket 的完整链路 |
+| 提案 | POST | `/proposals/{ticket_id}/pr` | 给草稿开 PR（已开过则复用） |
+| 提案 | POST | `/proposals/sync` | 同步 PR 状态与部署回执 |
+| 对话 | POST | `/chat` | 运维助手（只有读现状、产提案两个工具） |
+| 观测 | GET | `/traces` | 最近的对话 trace |
+| 观测 | GET | `/traces/{trace_id}` | 单条 trace 的 span 树 |
+| 治理 | GET | `/governance` | 漂移概览与对账记录 |
+
 **这个服务没有 `apply` 接口，而且不应该有。** 执行权在 CI：merge 之后才跑，且只有那条路径持有写凭证。
 
 ## 通用约定
