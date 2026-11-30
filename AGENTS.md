@@ -9,7 +9,7 @@ Python 3.11+ 包 `infra_live/`：用 Git 管理云防火墙。只依赖 `pyyaml`
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -e ".[aliyun,service,test]"
 .venv/bin/infra-live plan          # 期望 vs 现状
-.venv/bin/python tests.py          # 50 个测试函数，不用 pytest
+.venv/bin/python tests.py          # 56 个测试函数，不用 pytest
 cd web && npm install && npm run build
 ```
 
@@ -37,6 +37,7 @@ cd web && npm install && npm run build
 - **自愈只重放 Git 的状态**（`reconcile --policy heal`），不得让模型参与；blocked、读不全、超频一律降级为只报告。
 - **规范形只有一个定义**：`model.dump`。不要手写第二套归一化逻辑。
 - **凭证只在 `~/.infra-live/`**（600，不在仓库里）。任何情况下不提交。
+- **`apply --live` 只能在私有部署仓库跑**，公开仓库（本仓库）不持有任何云写凭证。
 
 ## Git
 

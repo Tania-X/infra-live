@@ -19,7 +19,7 @@ import yaml
 
 from datetime import datetime, timezone
 
-from infra_live import apply, audit, chat, intent, llm, model, plan, propose, reader, reconcile, telemetry, tickets
+from infra_live import apply, audit, chat, intent, live, llm, model, plan, propose, reader, reconcile, telemetry, tickets
 
 
 def write_spec(tmp_path: Path, rules: list[dict] | None = None) -> str:
@@ -1008,6 +1008,159 @@ def test_ticket_records_merge_info(tmp_path):
             os.environ.pop("INFRA_LIVE_PROPOSALS", None)
         else:
             os.environ["INFRA_LIVE_PROPOSALS"] = old
+
+
+# --- live writer 的假实现：不联网、不碰 SDK ---
+class _FakeRequest:
+    def __init__(self, **kwargs):
+        self.kw = kwargs
+
+
+class _FakeEcs:
+    AuthorizeSecurityGroupRequest = _FakeRequest
+    RevokeSecurityGroupRequest = _FakeRequest
+    AuthorizeSecurityGroupEgressRequest = _FakeRequest
+    RevokeSecurityGroupEgressRequest = _FakeRequest
+
+
+class _FakeClient:
+    def __init__(self):
+        self.calls = []
+
+    def authorize_security_group(self, request):
+        self.calls.append(("ingress", "authorize", request.kw))
+
+    def revoke_security_group(self, request):
+        self.calls.append(("ingress", "revoke", request.kw))
+
+    def authorize_security_group_egress(self, request):
+        self.calls.append(("egress", "authorize", request.kw))
+
+    def revoke_security_group_egress(self, request):
+        self.calls.append(("egress", "revoke", request.kw))
+
+
+def _live_spec(rules):
+    return model.parse_ruleset({"name": "web-sg", "rules": rules})
+
+
+# 49. 规则 -> 阿里云请求字段：v4/v6、ingress/egress、icmp 都对
+def test_live_authorize_fields():
+    ipv4 = {"direction": "ingress", "protocol": "tcp", "ports": "8080/8080",
+            "peer": "112.94.186.149/32", "action": "accept", "note": "演示"}
+    fields = live.authorize_fields(ipv4, region="cn-hangzhou", sg_id="sg-1", priority=2)
+    assert fields["source_cidr_ip"] == "112.94.186.149/32"
+    assert fields["priority"] == "2"
+    assert fields["policy"] == "Accept"
+    assert fields["port_range"] == "8080/8080"
+
+    icmp = {"direction": "ingress", "protocol": "icmp", "ports": "-1/-1",
+            "peer": "10.0.0.0/8", "action": "drop"}
+    assert live.authorize_fields(icmp, region="r", sg_id="s", priority=1)["port_range"] == "-1/-1"
+
+    v6 = {"direction": "egress", "protocol": "tcp", "ports": "443/443",
+          "peer": "2001:db8::/32", "action": "accept"}
+    out = live.authorize_fields(v6, region="r", sg_id="s", priority=1)
+    assert out["ipv_6dest_cidr_ip"] == "2001:db8::/32"
+    assert "dest_cidr_ip" not in out
+
+
+# 50. 删除只按身份字段定位，不传 policy
+def test_live_revoke_fields():
+    rule = {"direction": "ingress", "protocol": "tcp", "ports": "8080/8080",
+            "peer": "112.94.186.149/32", "action": "accept", "note": "x"}
+    fields = live.revoke_fields(rule, region="r", sg_id="s")
+    assert fields["source_cidr_ip"] == "112.94.186.149/32"
+    assert "policy" not in fields and "priority" not in fields
+
+
+# 51. 执行顺序：先删后加
+def test_live_steps_order():
+    desired = _live_spec([
+        {"direction": "ingress", "protocol": "tcp", "ports": "80/80",
+         "peer": "0.0.0.0/0", "action": "accept"},
+    ])
+    changes = [
+        {"kind": "add", "rule": desired["rules"][0]},
+        {"kind": "remove", "rule": {"direction": "ingress", "protocol": "tcp",
+                                    "ports": "22/22", "peer": "0.0.0.0/0",
+                                    "action": "accept", "note": ""}},
+    ]
+    steps = live._plan_steps(changes, desired)
+    assert [step[0] for step in steps] == ["revoke", "authorize"]
+    assert steps[1][2] == 1, "新增规则按它在期望列表里的下标分配优先级"
+
+
+# 52. 真写入路径：调 authorize、读回收敛、只写一次
+def test_apply_live_adds_rule(monkeypatch):
+    observed = reader.read_fixture(Path("current.json"))
+    spec = _live_spec(
+        [dict(rule) for rule in observed["rules"]]
+        + [{"direction": "ingress", "protocol": "tcp", "ports": "8080/8080",
+            "peer": "112.94.186.149/32", "action": "accept", "note": "演示"}]
+    )
+    reads = {"n": 0}
+
+    def fake_read(name, region):
+        reads["n"] += 1
+        # 第 1 次是初始读，第 2 次是写前确认，之后返回写后的状态
+        return observed if reads["n"] <= 2 else spec
+
+    monkeypatch = None  # 不用 pytest
+    original = live.reader.read_aliyun
+    live.reader.read_aliyun = fake_read
+    client = _FakeClient()
+    try:
+        code = live.apply_live(spec, name="web-sg", region="cn-hangzhou",
+                               client=client, ecs=_FakeEcs, sg_id="sg-fake")
+    finally:
+        live.reader.read_aliyun = original
+
+    assert code == live.EXIT_OK
+    assert len(client.calls) == 1
+    direction, action, fields = client.calls[0]
+    assert (direction, action) == ("ingress", "authorize")
+    assert fields["source_cidr_ip"] == "112.94.186.149/32"
+    assert reads["n"] >= 2, "写完之后必须再读一次校验"
+
+
+# 53. live：dry-run 不写
+def test_apply_live_dry_run_writes_nothing(monkeypatch=None):
+    observed = reader.read_fixture(Path("current.json"))
+    spec = _live_spec(
+        [dict(rule) for rule in observed["rules"]]
+        + [{"direction": "ingress", "protocol": "tcp", "ports": "8080/8080",
+            "peer": "112.94.186.149/32", "action": "accept"}]
+    )
+    original = live.reader.read_aliyun
+    live.reader.read_aliyun = lambda name, region: observed
+    client = _FakeClient()
+    try:
+        code = live.apply_live(spec, name="web-sg", region="cn-hangzhou",
+                               dry_run=True, client=client, ecs=_FakeEcs, sg_id="sg-fake")
+    finally:
+        live.reader.read_aliyun = original
+
+    assert code == live.EXIT_OK
+    assert client.calls == []
+
+
+# 54. live：顺序变更拒绝执行
+def test_apply_live_refuses_reorder():
+    observed = reader.read_fixture(Path("current.json"))
+    reversed_rules = list(reversed([dict(rule) for rule in observed["rules"]]))
+    spec = _live_spec(reversed_rules)
+    original = live.reader.read_aliyun
+    live.reader.read_aliyun = lambda name, region: observed
+    client = _FakeClient()
+    try:
+        code = live.apply_live(spec, name="web-sg", region="cn-hangzhou",
+                               client=client, ecs=_FakeEcs, sg_id="sg-fake")
+    finally:
+        live.reader.read_aliyun = original
+
+    assert code == live.EXIT_REFUSED
+    assert client.calls == []
 
 
 def main():
