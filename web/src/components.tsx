@@ -2,14 +2,14 @@ import { useState } from "react";
 import type { AuditFinding, Change, Level, Proposal, Risk, Rule } from "./api";
 
 const LEVEL_CLASS: Record<Level, string> = {
-  低: "low",
-  中: "mid",
-  高: "high",
-  禁止合并: "blocked",
+  低: "chip-ok",
+  中: "chip-warn",
+  高: "chip-danger",
+  禁止合并: "chip-danger solid",
 };
 
 export function Badge({ level }: { level: Level }) {
-  return <span className={`badge ${LEVEL_CLASS[level]}`}>{level}</span>;
+  return <span className={`chip ${LEVEL_CLASS[level]}`}>{level}</span>;
 }
 
 const SYMBOL: Record<Change["kind"], string> = {

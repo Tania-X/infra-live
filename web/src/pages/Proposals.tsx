@@ -11,6 +11,14 @@ const STATUS: Record<TicketStatus, string> = {
   closed: "已关闭",
 };
 
+const STATUS_CHIP: Record<TicketStatus, string> = {
+  draft: "chip-neutral",
+  pr_open: "chip-warn",
+  merged: "chip-info",
+  applied: "chip-ok",
+  closed: "chip-neutral",
+};
+
 const RESULT_LABEL: Record<string, string> = {
   applied: "已生效",
   "already-converged": "已一致",
@@ -141,13 +149,23 @@ export function ProposalsPage() {
             </thead>
             <tbody>
               {tickets.map((ticket) => (
-                <tr key={ticket.id} className="clickable" onClick={() => void api.ticket(ticket.id).then(setDetail)}>
+                <tr
+                  key={ticket.id}
+                  className="clickable"
+                  onClick={() => {
+                    if (detail?.id === ticket.id) {
+                      setDetail(null);
+                      return;
+                    }
+                    void api.ticket(ticket.id).then(setDetail);
+                  }}
+                >
                   <td className="mono">{ticket.id}</td>
                   <td className="muted mono" title={ticket.at}>{time(ticket.at)}</td>
                   <td className="muted">{ticket.utterance ?? "—"}</td>
-                  <td>{ticket.risk ?? "—"}</td>
+                  <td>{ticket.risk ? <Badge level={ticket.risk as never} /> : "—"}</td>
                   <td>
-                    {STATUS[ticket.status]}
+                    <span className={`chip ${STATUS_CHIP[ticket.status]}`}>{STATUS[ticket.status]}</span>
                     {ticket.noop && <span className="tag" style={{ marginLeft: 6 }}>无变更</span>}
                   </td>
                   <td>
@@ -170,9 +188,8 @@ export function ProposalsPage() {
         <section className="section ticket">
           <div className="row">
             <h3 style={{ margin: 0 }}>{detail.id}</h3>
-            <span className="tag">{STATUS[detail.status]}</span>
+            <span className={`chip ${STATUS_CHIP[detail.status]}`}>{STATUS[detail.status]}</span>
             {detail.risk && <Badge level={detail.risk as never} />}
-            <button className="ghost" onClick={() => setDetail(null)}>关闭</button>
             {detail.status === "draft" && !detail.noop && (
               <button onClick={() => void openPr(detail.id)} disabled={busy}>开 PR</button>
             )}

@@ -43,7 +43,7 @@ export function GovernancePage() {
         <div className="row">
           <h2>治理</h2>
           <span className="tag">{data.targets.length} 个目标</span>
-          <span className={drifted ? "tag warn" : "tag"}>
+          <span className={`chip ${drifted ? "chip-warn" : "chip-ok"}`}>
             {drifted ? `${drifted} 个有漂移` : "全部收敛"}
           </span>
         </div>
@@ -65,7 +65,7 @@ export function GovernancePage() {
             {data.targets.map((target) => (
               <tr key={target.target}>
                 <td className="mono">{target.target}</td>
-                <td>{target.converged ? <span className="ok">一致</span> : driftText(target.drift)}</td>
+                <td>{target.converged ? <span className="chip chip-ok">一致</span> : driftText(target.drift)}</td>
                 <td>
                   <Badge level={target.risk as Level} />
                 </td>
