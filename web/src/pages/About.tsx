@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
+import { SERVICE } from "../status";
 
 export function AboutPage() {
   const [health, setHealth] = useState<string>("检查中…");
@@ -11,6 +12,8 @@ export function AboutPage() {
       .catch((err: Error) => setHealth(`异常：${err.message}`));
   }, []);
 
+  const service = health === "ok" ? SERVICE.ok : health.startsWith("异常") ? SERVICE.error : SERVICE.checking;
+
   return (
     <div className="stack">
       <section className="section">
@@ -20,13 +23,7 @@ export function AboutPage() {
         </p>
         <p className="muted">
           服务状态：
-          <span
-            className={`chip ${
-              health === "ok" ? "chip-ok" : health.startsWith("异常") ? "chip-danger" : "chip-neutral"
-            }`}
-          >
-            {health === "ok" ? "正常" : health.startsWith("异常") ? "异常" : "检查中"}
-          </span>
+          <span className={`chip ${service.chip}`}>{service.label}</span>
         </p>
       </section>
 

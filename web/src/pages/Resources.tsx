@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, type TargetDetail } from "../api";
 import { AuditList, ChangeList, RiskPanel, RuleTable } from "../components";
+import { SOURCE } from "../status";
 
 export function ResourcesPage({ target }: { target: string }) {
   const [detail, setDetail] = useState<TargetDetail | null>(null);
@@ -34,9 +35,7 @@ export function ResourcesPage({ target }: { target: string }) {
       <section className="section">
         <div className="row">
           <h2>云端现状</h2>
-          <span className={`chip ${detail.source === "live" ? "chip-ok" : "chip-neutral"}`}>
-            {detail.source === "live" ? "实时" : "快照"}
-          </span>
+          <span className={`chip ${SOURCE[detail.source].chip}`}>{SOURCE[detail.source].label}</span>
           <span className="muted small">{detail.target}</span>
           <button className="ghost" onClick={() => load(true)} disabled={loading}>
             {loading ? "读取中…" : "刷新（实时）"}
