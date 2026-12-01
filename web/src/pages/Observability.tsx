@@ -22,7 +22,7 @@ export function ObservabilityPage() {
 
   return (
     <div className="stack">
-      <section className="card">
+      <section className="section">
         <div className="row">
           <h2>观测</h2>
           <span className="tag">{traces.length} 条 trace</span>
@@ -64,7 +64,7 @@ export function ObservabilityPage() {
       </section>
 
       {detail && (
-        <section className="card">
+        <section className="section">
           <div className="row">
             <h3 style={{ margin: 0 }}>trace {detail.id}</h3>
             <span className="tag">{detail.latency_ms}ms</span>

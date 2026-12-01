@@ -39,7 +39,7 @@ export function GovernancePage() {
 
   return (
     <div className="stack">
-      <section className="card">
+      <section className="section">
         <div className="row">
           <h2>治理</h2>
           <span className="tag">{data.targets.length} 个目标</span>
@@ -79,7 +79,7 @@ export function GovernancePage() {
         </table>
       </section>
 
-      <section className="card">
+      <section className="section">
         <h3>最近事件</h3>
         {data.recent.length === 0 ? (
           <p className="muted">台账还是空的。跑一次 <code>infra-live reconcile</code> 就会写进来。</p>
