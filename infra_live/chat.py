@@ -31,6 +31,7 @@ SYSTEM = """你是一个云防火墙运维助手。
 - 看完仍然有歧义，就直接反问，不要猜
 - 变更一律通过 propose_change 提出，不要自己写 YAML
 - 不要声称你执行了变更，也不要答应"马上帮你改"
+- describe_target 返回里有两个风险：change_risk 是"这次变更"的风险，audit 是"现状"的风险。两者不同，不要当成矛盾
 - 回答用中文，短句
 """
 
@@ -39,7 +40,7 @@ TOOLS = [
         "type": "function",
         "function": {
             "name": "describe_target",
-            "description": "读取这个安全组的期望状态、云端现状、差异和巡检结论。无参数。",
+            "description": "读取这个安全组的期望状态、云端现状、差异、变更风险（change_risk）和现状巡检（audit）。无参数。",
             "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
         },
     },
