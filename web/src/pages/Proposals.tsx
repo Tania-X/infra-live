@@ -1,38 +1,10 @@
 import { useEffect, useState } from "react";
 import { api, type TicketDetail, type TicketStatus, type TicketSummary } from "../api";
 import { Badge, ChangeList, DiffView } from "../components";
+import { TICKET_STATUS, resultLabel } from "../status";
 import { formatTime } from "../time";
 
-const STATUS: Record<TicketStatus, string> = {
-  draft: "草稿",
-  pr_open: "等 review",
-  merged: "已合并",
-  applied: "已生效",
-  closed: "已关闭",
-};
-
-const STATUS_CHIP: Record<TicketStatus, string> = {
-  draft: "chip-neutral",
-  pr_open: "chip-warn",
-  merged: "chip-info",
-  applied: "chip-ok",
-  closed: "chip-neutral",
-};
-
-const RESULT_LABEL: Record<string, string> = {
-  applied: "已生效",
-  "already-converged": "已一致",
-  "refused-unreadable": "被拒绝：读取不完整",
-  "refused-blocked": "被拒绝：存在禁止项",
-  "refused-reorder": "被拒绝：顺序变更",
-  "write-failed": "写入失败",
-  "not-converged": "写入后未收敛",
-  "state-changed": "云端被改动，未执行",
-};
-
-function resultLabel(result: string | undefined) {
-  return result ? (RESULT_LABEL[result] ?? result) : "已执行";
-}
+const STATUS = TICKET_STATUS;
 
 function time(at: string) {
   return formatTime(at);
@@ -165,7 +137,7 @@ export function ProposalsPage() {
                   <td className="muted">{ticket.utterance ?? "—"}</td>
                   <td>{ticket.risk ? <Badge level={ticket.risk as never} /> : "—"}</td>
                   <td>
-                    <span className={`chip ${STATUS_CHIP[ticket.status]}`}>{STATUS[ticket.status]}</span>
+                    <span className={`chip ${STATUS[ticket.status].chip}`}>{STATUS[ticket.status].label}</span>
                     {ticket.noop && <span className="tag" style={{ marginLeft: 6 }}>无变更</span>}
                   </td>
                   <td>
@@ -188,7 +160,7 @@ export function ProposalsPage() {
         <section className="section ticket">
           <div className="row">
             <h3 style={{ margin: 0 }}>{detail.id}</h3>
-            <span className={`chip ${STATUS_CHIP[detail.status]}`}>{STATUS[detail.status]}</span>
+            <span className={`chip ${STATUS[detail.status].chip}`}>{STATUS[detail.status].label}</span>
             {detail.risk && <Badge level={detail.risk as never} />}
             {detail.status === "draft" && !detail.noop && (
               <button onClick={() => void openPr(detail.id)} disabled={busy}>开 PR</button>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, type TraceDetail, type TraceSummary } from "../api";
 import { Badge } from "../components";
+import { TRACE_RESULT } from "../status";
 import { formatTime } from "../time";
 
 function time(at: string) {
@@ -65,9 +66,14 @@ export function ObservabilityPage() {
                   <td>{trace.latency_ms}ms</td>
                   <td>{trace.risk ? <Badge level={trace.risk as never} /> : "—"}</td>
                   <td>
-                    <span className={`chip ${trace.error ? "chip-danger" : trace.has_proposal ? "chip-warn" : "chip-neutral"}`}>
-                      {trace.error ? "失败" : trace.has_proposal ? "有提案" : "仅回答"}
-                    </span>
+                    {(() => {
+                      const state = trace.error
+                        ? TRACE_RESULT.error
+                        : trace.has_proposal
+                          ? TRACE_RESULT.proposal
+                          : TRACE_RESULT.reply;
+                      return <span className={`chip ${state.chip}`}>{state.label}</span>;
+                    })()}
                   </td>
                 </tr>
               ))}
