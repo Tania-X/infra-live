@@ -110,8 +110,14 @@ h3:first-child { margin-top: 0; }
 }
 
 ul { margin: 0; padding-left: 0; list-style: none; }
-li { padding: 4px 0; display: flex; gap: 10px; align-items: baseline; }
-.changes li { border-bottom: 1px dashed var(--line); }
+/* 不要给全局 li 加 display:flex：时间轴、关于页的列表都会被带歪 */
+.changes li {
+  padding: 4px 0;
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  border-bottom: 1px dashed var(--line);
+}
 .changes li:last-child { border-bottom: none; }
 
 .op {
@@ -248,6 +254,7 @@ h4 { font-size: 12px; color: var(--muted); margin: 14px 0 6px; font-weight: 500;
   border-bottom: 1px dashed var(--line);
   display: flex;
   gap: 14px;
+  padding: 4px 0;
   font-size: 13px;
 }
 .events li:last-child { border-bottom: none; }
@@ -269,26 +276,67 @@ h4 { font-size: 12px; color: var(--muted); margin: 14px 0 6px; font-weight: 500;
   border-color: var(--mid);
 }
 
-.chain {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 18px;
+
+
+/* ticket 详情：左边时间轴，右边内容 */
+.ticket-body {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 32px;
+  margin-top: 18px;
+}
+
+.timeline {
   list-style: none;
-  padding: 10px 0;
-  margin: 0 0 6px;
-  border-top: 1px dashed var(--line);
-  border-bottom: 1px dashed var(--line);
+  margin: 0;
+  padding: 4px 0 0;
+  position: relative;
 }
-.chain li {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-}
-.chain .dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
+.timeline::before {
+  content: "";
+  position: absolute;
+  left: 8px;
+  top: 10px;
+  bottom: 14px;
+  width: 1px;
   background: var(--line);
 }
-.chain li.done .dot { background: var(--low); }
+.timeline li {
+  position: relative;
+  display: block;
+  padding: 0 0 26px 30px;
+}
+.timeline li:last-child { padding-bottom: 0; }
+.timeline .dot {
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--line);
+  border: 1px solid var(--bg);
+}
+.timeline li.done .dot { background: var(--low); }
+.timeline .stage {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.timeline .meta {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.ticket-main .utterance {
+  font-size: 15px;
+  line-height: 1.7;
+  margin: 0 0 6px;
+}
+
+@media (max-width: 760px) {
+  .ticket-body { grid-template-columns: 1fr; gap: 22px; }
+  .timeline { display: flex; flex-wrap: wrap; gap: 14px; }
+  .timeline::before, .timeline .dot { display: none; }
+  .timeline li { padding: 0; }
+}

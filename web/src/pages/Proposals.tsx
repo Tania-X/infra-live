@@ -70,6 +70,46 @@ export function ProposalsPage() {
 
   if (error) return <div className="error">{error}</div>;
 
+  const steps = detail
+    ? [
+        { label: "需求", done: true, meta: [time(detail.at)] },
+        {
+          label: "调查",
+          done: !!detail.investigation,
+          meta: detail.investigation
+            ? [detail.investigation.at ? time(detail.investigation.at) : "已调查"]
+            : ["未调查"],
+        },
+        {
+          label: "方案",
+          done: !!detail.pr || detail.noop,
+          meta: [detail.pr ? "已开 PR" : detail.noop ? "无需变更" : "草稿"],
+        },
+        {
+          label: "审批",
+          done: !!detail.merged_by,
+          meta: detail.merged_by
+            ? [
+                `${detail.merged_by} 合入`,
+                detail.merged_sha ? `commit ${detail.merged_sha.slice(0, 7)}` : "",
+                detail.merged_at ? time(detail.merged_at) : "",
+              ].filter(Boolean)
+            : ["未合并"],
+        },
+        {
+          label: "结果",
+          done: !!detail.result,
+          meta: detail.result
+            ? [
+                resultLabel(detail.result.result),
+                detail.result.applied ? `执行 ${detail.result.applied} 条` : "",
+                detail.result.error ?? "",
+              ].filter(Boolean)
+            : ["未执行"],
+        },
+      ]
+    : [];
+
   return (
     <div className="stack">
       <section className="card">
@@ -127,7 +167,7 @@ export function ProposalsPage() {
       </section>
 
       {detail && (
-        <section className="card">
+        <section className="card ticket">
           <div className="row">
             <h3 style={{ margin: 0 }}>{detail.id}</h3>
             <span className="tag">{STATUS[detail.status]}</span>
@@ -137,130 +177,81 @@ export function ProposalsPage() {
               <button onClick={() => void openPr(detail.id)} disabled={busy}>开 PR</button>
             )}
             {detail.pr && (
-              <a className="pr" href={detail.pr} target="_blank" rel="noreferrer">在 GitHub 看 ↗</a>
+              <a className="pr" href={detail.pr} target="_blank" rel="noreferrer">在 GitHub 查看</a>
             )}
           </div>
-          <p className="muted">{detail.utterance}</p>
 
-          {(() => {
-            const steps = [
-              { label: "需求", done: true, text: time(detail.at) },
-              {
-                label: "调查",
-                done: !!detail.investigation,
-                text: !detail.investigation
-                  ? "未调查"
-                  : detail.investigation.at
-                    ? time(detail.investigation.at)
-                    : "已调查",
-              },
-              {
-                label: "方案",
-                done: !!detail.pr || detail.noop,
-                text: detail.pr ? "已开 PR" : detail.noop ? "无需变更" : "草稿",
-              },
-              {
-                label: "审批",
-                done: !!detail.merged_by,
-                text: detail.merged_by ? `${detail.merged_by} 合入` : "未合并",
-              },
-              {
-                label: "结果",
-                done: !!detail.result,
-                text: detail.result ? resultLabel(detail.result.result) : "未执行",
-              },
-            ];
-            return (
-              <ul className="chain">
-                {steps.map((step) => (
-                  <li key={step.label} className={step.done ? "done" : ""}>
-                    <span className="dot" />
-                    <strong>{step.label}</strong>
-                    <span className="muted">{step.text}</span>
-                  </li>
-                ))}
-              </ul>
-            );
-          })()}
+          <div className="ticket-body">
+            <ol className="timeline">
+              {steps.map((step) => (
+                <li key={step.label} className={step.done ? "done" : ""}>
+                  <span className="dot" />
+                  <div className="stage">{step.label}</div>
+                  {step.meta.map((line) => (
+                    <div className="meta" key={line}>{line}</div>
+                  ))}
+                </li>
+              ))}
+            </ol>
 
-          {detail.investigation && detail.investigation.audit !== undefined && (
-            <>
-              <h4>调查记录</h4>
-              <p className="muted small">
-                模型下判断前看到的：现状 {detail.investigation.observed ?? "?"} 条规则、期望{" "}
-                {detail.investigation.desired ?? "?"} 条。
-              </p>
-              <ul className="changes">
-                {(detail.investigation.audit ?? []).map((item, index) =>
-                  typeof item === "string" ? (
-                    <li key={index}>{item}</li>
-                  ) : (
-                    <li key={index}>
-                      <Badge level={item.level as never} /> {item.reason}
-                    </li>
-                  ),
-                )}
-                {(detail.investigation.audit ?? []).length === 0 && (
-                  <li className="muted">巡检没有发现问题</li>
-                )}
-              </ul>
-            </>
-          )}
+            <div className="ticket-main">
+              <p className="utterance">{detail.utterance}</p>
 
-          {detail.merged_by && (
-            <>
-              <h4>审批</h4>
-              <p className="muted small">
-                由 <strong>{detail.merged_by}</strong> 合入
-                {detail.merged_sha && <> · commit <code>{detail.merged_sha.slice(0, 7)}</code></>}
-                {detail.merged_at && <> · {time(detail.merged_at)}</>}
-              </p>
-            </>
-          )}
+              {detail.investigation && detail.investigation.audit !== undefined && (
+                <>
+                  <h4>调查记录</h4>
+                  <p className="muted small">
+                    模型下判断前看到的：现状 {detail.investigation.observed ?? "?"} 条规则、期望{" "}
+                    {detail.investigation.desired ?? "?"} 条。
+                  </p>
+                  <ul className="changes">
+                    {(detail.investigation.audit ?? []).map((item, index) =>
+                      typeof item === "string" ? (
+                        <li key={index}>{item}</li>
+                      ) : (
+                        <li key={index}>
+                          <Badge level={item.level as never} /> {item.reason}
+                        </li>
+                      ),
+                    )}
+                    {(detail.investigation.audit ?? []).length === 0 && (
+                      <li className="muted">巡检没有发现问题</li>
+                    )}
+                  </ul>
+                </>
+              )}
 
-          {detail.result && (
-            <>
-              <h4>执行结果</h4>
-              <p className="muted small">
-                {detail.result.result === "applied"
-                  ? `已生效${detail.result.applied ? `，执行了 ${detail.result.applied} 条` : ""}`
-                  : detail.result.result === "already-converged"
-                    ? "云端已经和 Git 一致，这次没有实际改动"
-                    : detail.result.result === "partial-failure"
-                      ? `执行到第 ${(detail.result.applied ?? 0) + 1} 条失败：${detail.result.error ?? ""}`
-                      : resultLabel(detail.result.result)}
-              </p>
-            </>
-          )}
+              {detail.noop ? (
+                <p className="muted">
+                  这份提案和 Git 里现有内容一致，<strong>不会产生文件变更</strong>。
+                </p>
+              ) : (
+                detail.diff && (
+                  <>
+                    <h4>这个 PR 会改什么</h4>
+                    <DiffView diff={detail.diff} />
+                  </>
+                )
+              )}
 
-          {detail.noop ? (
-            <p className="muted">
-              这份提案和 Git 里现有内容一致，<strong>不会产生文件变更</strong>。
-            </p>
-          ) : (
-            detail.diff && (
-              <>
-                <h4>这个 PR 会改什么</h4>
-                <DiffView diff={detail.diff} />
-              </>
-            )
-          )}
+              {detail.changes.length > 0 && (
+                <>
+                  <h4>
+                    {detail.noop
+                      ? "云端还差什么（这份提案不改文件，所以不会影响它们）"
+                      : "云端还差什么（merge 后 apply 会一起拉齐）"}
+                  </h4>
+                  <ChangeList changes={detail.changes} />
+                </>
+              )}
 
-          {detail.changes.length > 0 && (
-            <>
-              <h4>
-                {detail.noop
-                  ? "云端还差什么（这份提案不改文件，所以不会影响它们）"
-                  : "云端还差什么（merge 后 apply 会一起拉齐）"}
-              </h4>
-              <ChangeList changes={detail.changes} />
-            </>
-          )}
-          <details>
-            <summary>意图与 YAML</summary>
-            <pre>{JSON.stringify(detail.intent, null, 2)}</pre>
-            <pre>{detail.yaml}</pre>
-          </details>
+              <details>
+                <summary>意图与 YAML</summary>
+                <pre>{JSON.stringify(detail.intent, null, 2)}</pre>
+                <pre>{detail.yaml}</pre>
+              </details>
+            </div>
+          </div>
         </section>
       )}
     </div>
