@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, type TraceDetail, type TraceSummary } from "../api";
+import { Badge } from "../components";
 import { formatTime } from "../time";
 
 function time(at: string) {
@@ -47,14 +48,26 @@ export function ObservabilityPage() {
             </thead>
             <tbody>
               {traces.map((trace) => (
-                <tr key={trace.id} className="clickable" onClick={() => void api.trace(trace.id).then(setDetail)}>
+                <tr
+                  key={trace.id}
+                  className="clickable"
+                  onClick={() => {
+                    if (detail?.id === trace.id) {
+                      setDetail(null);
+                      return;
+                    }
+                    void api.trace(trace.id).then(setDetail);
+                  }}
+                >
                   <td className="muted mono">{time(trace.at)}</td>
                   <td className="mono">{trace.target ?? "—"}</td>
                   <td>{trace.tools.length ? trace.tools.join(" → ") : "—"}</td>
                   <td>{trace.latency_ms}ms</td>
-                  <td>{trace.risk ?? "—"}</td>
-                  <td className={trace.error ? "err" : "muted"}>
-                    {trace.error ? "失败" : trace.has_proposal ? "有提案" : "仅回答"}
+                  <td>{trace.risk ? <Badge level={trace.risk as never} /> : "—"}</td>
+                  <td>
+                    <span className={`chip ${trace.error ? "chip-danger" : trace.has_proposal ? "chip-warn" : "chip-neutral"}`}>
+                      {trace.error ? "失败" : trace.has_proposal ? "有提案" : "仅回答"}
+                    </span>
                   </td>
                 </tr>
               ))}
@@ -68,7 +81,6 @@ export function ObservabilityPage() {
           <div className="row">
             <h3 style={{ margin: 0 }}>trace {detail.id}</h3>
             <span className="tag">{detail.latency_ms}ms</span>
-            <button className="ghost" onClick={() => setDetail(null)}>关闭</button>
           </div>
           <p className="muted">{detail.input_preview}</p>{detail.error && <p className="err">{detail.error}</p>}
           <ul className="spans">

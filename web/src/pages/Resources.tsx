@@ -34,7 +34,7 @@ export function ResourcesPage({ target }: { target: string }) {
       <section className="section">
         <div className="row">
           <h2>云端现状</h2>
-          <span className={detail.source === "live" ? "tag warn" : "tag"}>
+          <span className={`chip ${detail.source === "live" ? "chip-ok" : "chip-neutral"}`}>
             {detail.source === "live" ? "实时" : "快照"}
           </span>
           <span className="muted small">{detail.target}</span>
@@ -58,7 +58,7 @@ export function ResourcesPage({ target }: { target: string }) {
       <section className="section">
         <div className="row">
           <h2>Git 期望 vs 云端</h2>
-          <span className={pending ? "tag warn" : "tag"}>
+          <span className={`chip ${pending ? "chip-warn" : "chip-ok"}`}>
             {pending ? `${pending} 处待同步` : "已一致"}
           </span>
         </div>

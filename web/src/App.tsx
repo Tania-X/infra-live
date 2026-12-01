@@ -52,7 +52,7 @@ export function App() {
       <header className="topbar">
         <div className="brand">
           infra-live
-          <span className="muted small">AI 只提议 · Git 审批 · CI 执行</span>
+          <span className="muted small">AI 提议 · Git 审批 · CI 执行</span>
         </div>
 
         <nav className="tabs">
