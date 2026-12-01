@@ -267,6 +267,13 @@ def chat_endpoint(request: ChatRequest) -> dict:
         detail = _detail(spec, observed, request.target, "snapshot")
         captured["investigation"] = _summarise(detail)
         detail.pop("source")
+        # 工具返回里有两个"风险"：change_risk 是这次变更的风险，audit 是现状的风险。
+        # 都叫 risk 时模型会把它们当成矛盾（实际是两回事），所以这里改名并说明。
+        detail["change_risk"] = detail.pop("risk")
+        detail["note"] = (
+            "change_risk 是这次变更的风险（changes 为空时通常为低/无发现）；"
+            "audit 是现状本身的风险（比如管理端口对全网开放）。两者含义不同，不要互相印证。"
+        )
         return detail
 
     def apply_proposal(arguments: dict) -> dict:
