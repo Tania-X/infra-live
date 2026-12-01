@@ -10,6 +10,53 @@ interface Bubble {
   traceUrl?: string | null;
 }
 
+
+/** 极简 markdown：粗体、行内代码、无序列表、空行。够聊天用，不引依赖。 */
+function inline(text: string) {
+  return text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).map((part, index) => {
+    if (part.startsWith("**") && part.endsWith("**")) {
+      return <strong key={index}>{part.slice(2, -2)}</strong>;
+    }
+    if (part.startsWith("`") && part.endsWith("`")) {
+      return <code key={index}>{part.slice(1, -1)}</code>;
+    }
+    return <span key={index}>{part}</span>;
+  });
+}
+
+function Markdown({ text }: { text: string }) {
+  const blocks: React.ReactNode[] = [];
+  let items: string[] = [];
+
+  const flush = () => {
+    if (items.length === 0) return;
+    blocks.push(
+      <ul key={`ul-${blocks.length}`}>
+        {items.map((item, index) => (
+          <li key={index}>{inline(item)}</li>
+        ))}
+      </ul>,
+    );
+    items = [];
+  };
+
+  text.split("\n").forEach((line, index) => {
+    const bullet = line.match(/^\s*[-*]\s+(.*)$/);
+    if (bullet) {
+      items.push(bullet[1]);
+      return;
+    }
+    flush();
+    if (line.trim() === "") {
+      blocks.push(<div className="md-gap" key={`gap-${index}`} />);
+    } else {
+      blocks.push(<p key={`p-${index}`}>{inline(line)}</p>);
+    }
+  });
+  flush();
+  return <div className="md">{blocks}</div>;
+}
+
 export function ChatPage({ target }: { target: string }) {
   const [messages, setMessages] = useState<Bubble[]>([]);
   const [input, setInput] = useState("");
@@ -78,7 +125,7 @@ export function ChatPage({ target }: { target: string }) {
                 ))}
               </div>
             )}
-            <div className="text">{message.content}</div>
+            <div className="text"><Markdown text={message.content} /></div>
             {message.proposal && <ProposalCard proposal={message.proposal} />}
             {message.traceUrl && (
               <a className="pr trace" href={message.traceUrl} target="_blank" rel="noreferrer">
