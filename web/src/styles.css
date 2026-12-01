@@ -129,10 +129,11 @@ h3:first-child { margin-top: 0; }
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 2px 10px;
+  padding: 1px 7px;
   border-radius: 999px;
   border: 1px solid var(--line);
-  font-size: 12px;
+  font-size: 11px;
+  line-height: 1.4;
   font-weight: 600;
   white-space: nowrap;
   flex: none;
@@ -404,4 +405,17 @@ h4 { font-size: 12px; color: var(--muted); margin: 14px 0 6px; font-weight: 500;
   .timeline { display: flex; flex-wrap: wrap; gap: 14px; }
   .timeline::before, .timeline .dot { display: none; }
   .timeline li { padding: 0; }
+}
+
+/* 巡检结果：标签比正文小，行不被撑开 */
+.audit {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.audit li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 1px 0;
 }
