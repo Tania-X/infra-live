@@ -108,7 +108,9 @@ h2 { font-size: 16px; margin: 0 0 12px; }
 h3 { font-size: 13px; color: var(--muted); margin: 16px 0 8px; font-weight: 500; }
 h3:first-child { margin-top: 0; }
 
-.row { display: flex; align-items: center; gap: 10px; flex-wrap: nowrap; }
+.row { display: flex; align-items: baseline; gap: 10px; flex-wrap: nowrap; }
+.row > h2, .row > h3 { margin: 0; }
+.row > button { margin-top: 0; }
 .row > .small {
   min-width: 0;
   overflow: hidden;
