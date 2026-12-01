@@ -13,7 +13,7 @@ export function AboutPage() {
 
   return (
     <div className="stack">
-      <section className="card">
+      <section className="section">
         <h2>这是什么</h2>
         <p>
           用 Git 管理云资源的防火墙：AI 只提议，人审批，CI 执行。回滚也是同一套路——再提一次反方向的变更。
@@ -21,7 +21,7 @@ export function AboutPage() {
         <p className="muted">服务状态：{health}</p>
       </section>
 
-      <section className="card">
+      <section className="section">
         <h2>红线</h2>
         <ul>
           <li>这个服务里没有 <code>apply</code>，也不应该有。</li>

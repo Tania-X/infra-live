@@ -31,7 +31,7 @@ export function ResourcesPage({ target }: { target: string }) {
   return (
     <div className="stack">
       {/* 面板一：只回答"云上现在是什么" */}
-      <section className="card">
+      <section className="section">
         <div className="row">
           <h2>云端现状</h2>
           <span className={detail.source === "live" ? "tag warn" : "tag"}>
@@ -55,7 +55,7 @@ export function ResourcesPage({ target }: { target: string }) {
       </section>
 
       {/* 面板二：只回答"Git 想要什么、差在哪" */}
-      <section className="card">
+      <section className="section">
         <div className="row">
           <h2>Git 期望 vs 云端</h2>
           <span className={pending ? "tag warn" : "tag"}>
@@ -71,9 +71,11 @@ export function ResourcesPage({ target }: { target: string }) {
         {pending === 0 ? (
           <p className="muted">没有变更，不需要判定</p>
         ) : (
-          <RiskPanel risk={detail.risk} />
+          <>
+            <RiskPanel risk={detail.risk} />
+            <ChangeList changes={detail.changes} />
+          </>
         )}
-        <ChangeList changes={detail.changes} />
 
         <h3>Git 里的期望</h3>
         <RuleTable rules={detail.desired} />

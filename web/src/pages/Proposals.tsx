@@ -112,7 +112,7 @@ export function ProposalsPage() {
 
   return (
     <div className="stack">
-      <section className="card">
+      <section className="section">
         <div className="row">
           <h2>提案</h2>
           <span className="tag">{tickets.length} 张 ticket</span>
@@ -167,7 +167,7 @@ export function ProposalsPage() {
       </section>
 
       {detail && (
-        <section className="card ticket">
+        <section className="section ticket">
           <div className="row">
             <h3 style={{ margin: 0 }}>{detail.id}</h3>
             <span className="tag">{STATUS[detail.status]}</span>

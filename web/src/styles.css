@@ -1,15 +1,16 @@
 :root {
-  --bg: #0f1216;
-  --panel: #171c22;
-  --panel-2: #1d242c;
-  --line: #2a333d;
-  --text: #e6edf3;
-  --muted: #8b97a5;
-  --accent: #5b9dff;
-  --low: #3fb950;
-  --mid: #d29922;
-  --high: #f0883e;
-  --blocked: #f85149;
+  /* 变更台账：暖炭底、羊皮纸字、铜绿强调、赭石风险色阶 */
+  --bg: #12100e;
+  --panel: #1b1815;
+  --panel-2: #241f1a;
+  --line: #352f28;
+  --text: #ece5d8;
+  --muted: #a49a8a;
+  --accent: #6fa898;
+  --low: #8f7a5a;
+  --mid: #b98a3f;
+  --high: #d4763a;
+  --blocked: #b8433f;
   font-family: -apple-system, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
 }
 
@@ -40,7 +41,19 @@ code, .mono, pre { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
   flex-wrap: wrap;
 }
 
-.brand { font-weight: 600; font-size: 16px; display: flex; gap: 10px; align-items: baseline; }
+h1, h2, h3, h4 {
+  font-family: "Iowan Old Style", "Palatino Linotype", Palatino, "Songti SC", serif;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+.brand {
+  font-family: "Iowan Old Style", "Palatino Linotype", Palatino, "Songti SC", serif;
+  font-weight: 600;
+  font-size: 17px;
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+}
 .small { font-size: 12px; }
 .muted { color: var(--muted); }
 
@@ -70,6 +83,15 @@ select {
 main { padding-top: 20px; }
 
 .stack { display: flex; flex-direction: column; gap: 16px; }
+
+.section {
+  border-top: 1px solid var(--line);
+  padding: 22px 0 6px;
+}
+.stack > .section:first-child {
+  border-top: none;
+  padding-top: 4px;
+}
 
 .card {
   background: var(--panel);
@@ -127,7 +149,7 @@ ul { margin: 0; padding-left: 0; list-style: none; }
   font-weight: 700;
   flex: none;
 }
-.op.add { color: var(--low); }
+.op.add { color: var(--accent); }
 .op.remove { color: var(--high); }
 .op.modify { color: var(--accent); }
 .op.reorder { color: var(--muted); }
@@ -200,7 +222,7 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
 details { margin-top: 10px; }
 summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 pre {
-  background: #0b0f13;
+  background: #171310;
   border: 1px solid var(--line);
   border-radius: 8px;
   padding: 12px;
@@ -215,7 +237,7 @@ h4 { font-size: 12px; color: var(--muted); margin: 14px 0 6px; font-weight: 500;
 .diff {
   margin: 0;
   padding: 8px 0;
-  background: #0b0f13;
+  background: #171310;
   border: 1px solid var(--line);
   border-radius: 8px;
   font-size: 12px;
@@ -224,8 +246,8 @@ h4 { font-size: 12px; color: var(--muted); margin: 14px 0 6px; font-weight: 500;
   max-height: 320px;
 }
 .diff > div { padding: 0 12px; white-space: pre; }
-.diff-add { background: rgba(63, 185, 80, 0.12); color: #7ee787; }
-.diff-del { background: rgba(248, 81, 73, 0.12); color: #ffa198; }
+.diff-add { background: rgba(111, 168, 152, 0.14); color: #a9d3c6; }
+.diff-del { background: rgba(184, 67, 63, 0.16); color: #e8a9a3; }
 .diff-hunk { color: var(--accent); }
 .diff-head { color: var(--muted); }
 
@@ -248,7 +270,7 @@ h4 { font-size: 12px; color: var(--muted); margin: 14px 0 6px; font-weight: 500;
 
 
 .tag.warn { color: var(--mid); border-color: var(--mid); }
-.ok { color: var(--low); }
+.ok { color: var(--accent); }
 
 .events li {
   border-bottom: 1px dashed var(--line);
@@ -317,7 +339,7 @@ h4 { font-size: 12px; color: var(--muted); margin: 14px 0 6px; font-weight: 500;
   background: var(--line);
   border: 1px solid var(--bg);
 }
-.timeline li.done .dot { background: var(--low); }
+.timeline li.done .dot { background: var(--accent); }
 .timeline .stage {
   font-size: 13px;
   font-weight: 600;
