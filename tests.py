@@ -1259,6 +1259,19 @@ def test_openapi_json_is_in_sync():
     assert committed == app.openapi(), "openapi.json 过期了：infra-live openapi > openapi.json"
 
 
+# 61. 资源页：快照必须带时间，页面才知道数据新不新
+def test_target_detail_has_snapshot_time():
+    from datetime import datetime
+
+    from fastapi.testclient import TestClient
+    from infra_live.service import app
+
+    body = TestClient(app).get("/targets/aliyun/cn-hangzhou/web-sg").json()
+    assert body["source"] == "snapshot"
+    assert body["snapshot_at"], "快照必须带 snapshot_at"
+    datetime.fromisoformat(body["snapshot_at"])  # 必须是合法时间
+
+
 def main():
     # 测试不要写进本地的 .audit/traces.db：给整轮跑一个临时库
     os.environ.setdefault("INFRA_LIVE_TRACES", str(Path(tempfile.mkdtemp()) / "traces.db"))

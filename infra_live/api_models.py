@@ -95,6 +95,7 @@ class TargetSummary(StrictModel):
 class TargetDetail(StrictModel):
     target: str = Field(examples=["aliyun/cn-hangzhou/web-sg"])
     source: Literal["snapshot", "live"] = Field(description="snapshot=本地快照；live=刚读的云端")
+    snapshot_at: str | None = Field(default=None, description="快照文件时间（UTC），source=snapshot 时有值")
     desired: list[RuleOut] = Field(description="Git 里的期望状态")
     observed: list[RuleOut] = Field(description="云端现状")
     changes: list[ChangeOut] = Field(description="期望 vs 现状的差异")

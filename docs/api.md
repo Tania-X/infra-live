@@ -13,7 +13,7 @@
 |---|---|---|---|
 | 系统 | GET | `/health` | 健康检查 |
 | 资源 | GET | `/targets` | 列出被管理的目标 |
-| 资源 | GET | `/targets/{provider}/{region}/{name}` | 期望、现状、差异、巡检；`?live=true` 直读云端 |
+| 资源 | GET | `/targets/{provider}/{region}/{name}` | 期望、现状、差异、巡检；`?live=true` 直读云端。返回 `source` 和 `snapshot_at` |
 | 提案 | POST | `/proposals` | 一句话生成提案（写 Git，不碰云） |
 | 提案 | GET | `/proposals` | 提案历史（摘要字段） |
 | 提案 | GET | `/proposals/{ticket_id}` | 单张 ticket 的完整链路 |
