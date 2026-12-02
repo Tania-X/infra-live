@@ -144,12 +144,23 @@ def _yaml_diff(before: str, after: str) -> str:
     )
 
 
+def _snapshot_at() -> str | None:
+    """快照文件的时间。页面上要说清"这是几分钟前的数据"。"""
+    try:
+        return datetime.fromtimestamp(
+            CURRENT.stat().st_mtime, tz=timezone.utc
+        ).isoformat(timespec="seconds")
+    except OSError:
+        return None
+
+
 def _detail(spec: dict, observed: dict, target: str, source: str) -> dict:
     changes = model.diff(spec, observed)
     level, findings = plan.judge(changes)
     return {
         "target": target,
         "source": source,
+        "snapshot_at": _snapshot_at() if source == "snapshot" else None,
         "desired": spec["rules"],
         "observed": observed["rules"],
         "changes": changes,

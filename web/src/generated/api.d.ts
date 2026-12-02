@@ -610,6 +610,11 @@ export interface components {
             /** @description 这些差异的风险 */
             risk: components["schemas"]["RiskOut"];
             /**
+             * Snapshot At
+             * @description 快照文件时间（UTC），source=snapshot 时有值
+             */
+            snapshot_at?: string | null;
+            /**
              * Source
              * @description snapshot=本地快照；live=刚读的云端
              * @enum {string}
