@@ -10,9 +10,9 @@ import { ResourcesPage } from "./pages/Resources";
 type Tab = "resources" | "governance" | "chat" | "proposals" | "observability" | "about";
 
 const TABS: { key: Tab; label: string }[] = [
+  { key: "chat", label: "对话" },
   { key: "resources", label: "资源" },
   { key: "governance", label: "治理" },
-  { key: "chat", label: "对话" },
   { key: "proposals", label: "提案" },
   { key: "observability", label: "观测" },
   { key: "about", label: "关于" },
@@ -20,7 +20,7 @@ const TABS: { key: Tab; label: string }[] = [
 
 function readTab(): Tab {
   const tab = location.hash.slice(1);
-  return TABS.some((item) => item.key === tab) ? (tab as Tab) : "resources";
+  return TABS.some((item) => item.key === tab) ? (tab as Tab) : "chat";
 }
 
 export function App() {
