@@ -29,6 +29,8 @@ from pathlib import Path
 from typing import Any
 
 DEFAULT_DB = ".audit/traces.db"
+# 演示够用的上限；写入时顺带清理更早的 trace，避免库无限增长
+MAX_TRACES = 500
 
 _current_trace: ContextVar[str | None] = ContextVar("current_trace", default=None)
 
@@ -82,6 +84,15 @@ def _json(value: Any) -> str | None:
         return json.dumps(value, ensure_ascii=False)
     except (TypeError, ValueError):
         return json.dumps(str(value), ensure_ascii=False)
+
+
+def _prune(conn: sqlite3.Connection) -> None:
+    conn.execute(
+        "DELETE FROM traces WHERE id NOT IN"
+        " (SELECT id FROM traces ORDER BY at DESC LIMIT ?)",
+        (MAX_TRACES,),
+    )
+    conn.execute("DELETE FROM spans WHERE trace_id NOT IN (SELECT id FROM traces)")
 
 
 def _clip(text: str | None, limit: int = 300) -> str | None:
@@ -141,7 +152,7 @@ def trace(target: str, messages: list[dict]):
                     " risk, has_proposal, latency_ms, error) VALUES (?,?,?,?,?,?,?,?,?,?)",
                     (
                         trace_id,
-                        datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                        datetime.now(timezone.utc).isoformat(timespec="microseconds"),
                         target,
                         _clip(last_user),
                         _clip(handle.reply),
@@ -152,6 +163,7 @@ def trace(target: str, messages: list[dict]):
                         error,
                     ),
                 )
+                _prune(conn)
         except sqlite3.Error:
             pass
 
@@ -184,7 +196,7 @@ def span(name: str, *, kind: str = "span", model: str | None = None, input: Any 
                         _json(handle.usage),
                         handle.level,
                         int((time.perf_counter() - started) * 1000),
-                        datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                        datetime.now(timezone.utc).isoformat(timespec="microseconds"),
                     ),
                 )
         except sqlite3.Error:

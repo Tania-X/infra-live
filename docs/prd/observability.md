@@ -73,20 +73,22 @@
 
 ### 详情
 
+按"它当时在干什么"分阶段，每段有组耗时，行内是相对耗时条：
+
 ```
 trace 8872c154bc2849e6   3115ms
-"这个安全组现在有什么风险？"          ← 用户那句话（截断）
-generation  llm.complete   764ms   deepseek-chat  751 / out 31 tokens
-  ▸ 输入 / 输出
-tool        tool.describe_target  1ms
-  ▸ 输入 / 输出
-generation  llm.complete  2073ms   deepseek-chat  1604 / out 273 tokens
-  ▸ 输入 / 输出
+"这个安全组现在有什么风险？"
+调查                        765ms
+  generation  llm.complete      ███████░░░░░░░░  764ms  deepseek-chat  in 751 / out 31
+  tool        describe_target   ▏                 1ms
+回答                       2073ms
+  generation  llm.complete      ███████████████  2073ms deepseek-chat  in 1604 / out 273
 ```
 
-- span 按发生顺序排列，`generation` 和 `tool` 用不同的类型标签。
+- 阶段：**调查**（describe_target）、**提案**（propose_change）、**回答**（没有后续工具）。
+- 每个 generation 归属于它接下来调用的工具；工具跟在前一个 generation 之后。
+- 耗时条按本次 trace 里最长的 span 等比缩放；模型和工具用不同颜色，错误项标红。
 - 输入输出默认收起，点开才显示。
-- `usage` 只有 generation 有；tool 不显示 token。
 
 ## 6. 状态清单
 
@@ -100,7 +102,7 @@ generation  llm.complete  2073ms   deepseek-chat  1604 / out 273 tokens
 | 详情 404 | trace 不存在 | 就地错误，不替换整页 |
 | 无 span | trace 存在但 spans 为空 | "这条 trace 没有记录到 span。" |
 | span 有错误 | `level=ERROR` | 该项标红，显示 `status_message` |
-| 长列表 | 超过当前每页条数 | 只显示当前页；每页可选 20 / 50 / 100，默认 50 |
+| 长列表 | 超过当前条数 | 显示最近 N 条；可选 20 / 50 / 100，默认 50 |
 
 ## 7. 文案规则
 
@@ -124,7 +126,7 @@ generation  llm.complete  2073ms   deepseek-chat  1604 / out 273 tokens
 - **依赖**：无新增接口；`/traces` 和 `/traces/{id}` 已够用。
 - **已定**（2026-12-03）：
   1. **保留最近 500 条**：写入时顺带清理更早的记录。
-  2. **每页 20 / 50 / 100，默认 50**。
+  2. **显示最近 20 / 50 / 100 条，默认 50**。
 
 ## 10. 风险
 
