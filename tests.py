@@ -1272,6 +1272,29 @@ def test_target_detail_has_snapshot_time():
     datetime.fromisoformat(body["snapshot_at"])  # 必须是合法时间
 
 
+# 62. 观测：只保留最近 MAX_TRACES 条，旧的自动清掉
+def test_trace_retention(tmp_path):
+    import os
+
+    old = os.environ.get("INFRA_LIVE_TRACES")
+    os.environ["INFRA_LIVE_TRACES"] = str(tmp_path / "t.db")
+    original = telemetry.MAX_TRACES
+    telemetry.MAX_TRACES = 5
+    try:
+        for index in range(7):
+            with telemetry.trace("t", [{"role": "user", "content": f"q{index}"}]) as trace:
+                trace.reply = "ok"
+        rows = telemetry.recent_traces(limit=100)
+        assert len(rows) == 5
+        assert rows[0]["input_preview"] == "q6", "最新的应该排在最前"
+    finally:
+        telemetry.MAX_TRACES = original
+        if old is None:
+            os.environ.pop("INFRA_LIVE_TRACES", None)
+        else:
+            os.environ["INFRA_LIVE_TRACES"] = old
+
+
 def main():
     # 测试不要写进本地的 .audit/traces.db：给整轮跑一个临时库
     os.environ.setdefault("INFRA_LIVE_TRACES", str(Path(tempfile.mkdtemp()) / "traces.db"))
