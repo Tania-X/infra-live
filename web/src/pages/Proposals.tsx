@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, type TicketDetail, type TicketStatus, type TicketSummary } from "../api";
+import { api, type TicketDetail, type TicketSummary } from "../api";
 import { Badge, ChangeList, DiffView } from "../components";
 import { TICKET_STATUS, resultLabel } from "../status";
 import { formatTime } from "../time";
@@ -14,24 +14,42 @@ export function ProposalsPage() {
   const [tickets, setTickets] = useState<TicketSummary[]>([]);
   const [detail, setDetail] = useState<TicketDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [detailError, setDetailError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadingDetail, setLoadingDetail] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [limit, setLimit] = useState(50);
 
   function refresh() {
+    setLoading(true);
     api
-      .tickets()
+      .tickets(limit)
       .then(setTickets)
-      .catch((err: Error) => setError(err.message));
+      .catch((err: Error) => setError(err.message))
+      .finally(() => setLoading(false));
   }
 
-  useEffect(refresh, []);
+  useEffect(refresh, [limit]);
+
+  function open(id: string) {
+    setDetailError(null);
+    setLoadingDetail(true);
+    api
+      .ticket(id)
+      .then(setDetail)
+      .catch((err: Error) => setDetailError(err.message))
+      .finally(() => setLoadingDetail(false));
+  }
 
   async function openPr(id: string) {
     setBusy(true);
+    setDetailError(null);
     try {
       setDetail(await api.openPr(id));
       refresh();
     } catch (err) {
-      setError((err as Error).message);
+      setDetailError((err as Error).message);
     } finally {
       setBusy(false);
     }
@@ -39,10 +57,11 @@ export function ProposalsPage() {
 
   async function sync() {
     setBusy(true);
+    setSyncError(null);
     try {
       setTickets(await api.syncTickets());
     } catch (err) {
-      setError((err as Error).message);
+      setSyncError((err as Error).message);
     } finally {
       setBusy(false);
     }
@@ -96,16 +115,28 @@ export function ProposalsPage() {
         <div className="row">
           <h2>提案</h2>
           <span className="tag">{tickets.length} 张 ticket</span>
+          <label className="muted small">
+            显示最近{" "}
+            <select value={limit} onChange={(event) => setLimit(Number(event.target.value))}>
+              <option value={20}>20</option>
+              <option value={50}>50</option>
+              <option value={100}>100</option>
+            </select>{" "}
+            张
+          </label>
           <button className="ghost" onClick={() => void sync()} disabled={busy}>
-            同步 PR 状态
+            {busy ? "同步中…" : "同步 PR 状态"}
           </button>
+          {syncError && <span className="error-inline">同步失败：{syncError}</span>}
         </div>
         <p className="muted small">
           每次变更一张 ticket，对应一个 Git PR。id 形如 <code>p-20261129-001</code>，分支就是{" "}
           <code>proposal/&lt;id&gt;</code>。
         </p>
 
-        {tickets.length === 0 ? (
+        {loading ? (
+          <p className="muted">读取中…</p>
+        ) : tickets.length === 0 ? (
           <p className="muted">还没有提案。去「对话」页说一句。</p>
         ) : (
           <table>
@@ -129,7 +160,7 @@ export function ProposalsPage() {
                       setDetail(null);
                       return;
                     }
-                    void api.ticket(ticket.id).then(setDetail);
+                    open(ticket.id);
                   }}
                 >
                   <td className="mono">{ticket.id}</td>
@@ -156,91 +187,103 @@ export function ProposalsPage() {
         )}
       </section>
 
-      {detail && (
+      {(detail || detailError || loadingDetail) && (
         <section className="section ticket">
-          <div className="row">
-            <h3 style={{ margin: 0 }}>{detail.id}</h3>
-            <span className={`chip ${STATUS[detail.status].chip}`}>{STATUS[detail.status].label}</span>
-            {detail.risk && <Badge level={detail.risk as never} />}
-            {detail.status === "draft" && !detail.noop && (
-              <button onClick={() => void openPr(detail.id)} disabled={busy}>开 PR</button>
-            )}
-            {detail.pr && (
-              <a className="pr" href={detail.pr} target="_blank" rel="noreferrer">在 GitHub 查看</a>
-            )}
-          </div>
+          {detailError && <p className="error-inline">读取详情失败：{detailError}</p>}
+          {loadingDetail && <p className="muted">读取中…</p>}
 
-          <div className="ticket-body">
-            <ol className="timeline">
-              {steps.map((step) => (
-                <li key={step.label} className={step.done ? "done" : ""}>
-                  <span className="dot" />
-                  <div className="stage">{step.label}</div>
-                  {step.meta.map((line) => (
-                    <div className="meta" key={line}>{line}</div>
+          {detail && (
+            <>
+              <div className="row">
+                <h3 style={{ margin: 0 }}>{detail.id}</h3>
+                <span className={`chip ${STATUS[detail.status].chip}`}>{STATUS[detail.status].label}</span>
+                {detail.risk && <Badge level={detail.risk as never} />}
+                {detail.status === "draft" && !detail.noop && (
+                  <button onClick={() => void openPr(detail.id)} disabled={busy}>开 PR</button>
+                )}
+                {detail.pr && (
+                  <a className="pr" href={detail.pr} target="_blank" rel="noreferrer">在 GitHub 查看</a>
+                )}
+              </div>
+
+              <div className="ticket-body">
+                <ol className="timeline">
+                  {steps.map((step) => (
+                    <li key={step.label} className={step.done ? "done" : ""}>
+                      <span className="dot" />
+                      <div className="stage">{step.label}</div>
+                      {step.meta.map((line) => (
+                        <div className="meta" key={line}>{line}</div>
+                      ))}
+                    </li>
                   ))}
-                </li>
-              ))}
-            </ol>
+                </ol>
 
-            <div className="ticket-main">
-              <p className="utterance">{detail.utterance}</p>
+                <div className="ticket-main">
+                  <p className="utterance">{detail.utterance}</p>
 
-              {detail.investigation && detail.investigation.audit !== undefined && (
-                <>
-                  <h4>调查记录</h4>
-                  <p className="muted small">
-                    模型下判断前看到的：现状 {detail.investigation.observed ?? "?"} 条规则、期望{" "}
-                    {detail.investigation.desired ?? "?"} 条。
-                  </p>
-                  <ul className="changes">
-                    {(detail.investigation.audit ?? []).map((item, index) =>
-                      typeof item === "string" ? (
-                        <li key={index}>{item}</li>
-                      ) : (
-                        <li key={index}>
-                          <Badge level={item.level as never} /> {item.reason}
-                        </li>
-                      ),
-                    )}
-                    {(detail.investigation.audit ?? []).length === 0 && (
-                      <li className="muted">巡检没有发现问题</li>
-                    )}
-                  </ul>
-                </>
-              )}
+                  {detail.investigation && detail.investigation.audit !== undefined && (
+                    <>
+                      <h4>调查记录</h4>
+                      <p className="muted small">
+                        模型下判断前看到的：现状 {detail.investigation.observed ?? "?"} 条规则、期望{" "}
+                        {detail.investigation.desired ?? "?"} 条。
+                      </p>
+                      <ul className="changes">
+                        {(detail.investigation.audit ?? []).map((item, index) =>
+                          typeof item === "string" ? (
+                            <li key={index}>{item}</li>
+                          ) : (
+                            <li key={index}>
+                              <Badge level={item.level as never} /> {item.reason}
+                            </li>
+                          ),
+                        )}
+                        {(detail.investigation.audit ?? []).length === 0 && (
+                          <li className="muted">巡检没有发现问题</li>
+                        )}
+                      </ul>
+                    </>
+                  )}
 
-              {detail.noop ? (
-                <p className="muted">
-                  这份提案和 Git 里现有内容一致，<strong>不会产生文件变更</strong>。
-                </p>
-              ) : (
-                detail.diff && (
-                  <>
-                    <h4>这个 PR 会改什么</h4>
-                    <DiffView diff={detail.diff} />
-                  </>
-                )
-              )}
+                  {detail.noop ? (
+                    <p className="muted">
+                      这份提案和 Git 里现有内容一致，<strong>不会产生文件变更</strong>。
+                    </p>
+                  ) : (
+                    detail.diff && (
+                      <>
+                        <h4>这个 PR 会改什么</h4>
+                        <DiffView diff={detail.diff} />
+                      </>
+                    )
+                  )}
 
-              {detail.changes.length > 0 && (
-                <>
-                  <h4>
-                    {detail.noop
-                      ? "云端还差什么（这份提案不改文件，所以不会影响它们）"
-                      : "云端还差什么（merge 后 apply 会一起拉齐）"}
-                  </h4>
-                  <ChangeList changes={detail.changes} />
-                </>
-              )}
+                  {detail.changes.length > 0 && (
+                    <>
+                      <h4>
+                        {detail.noop
+                          ? "云端还差什么（这份提案不改文件，所以不会影响它们）"
+                          : "云端还差什么（merge 后 apply 会一起拉齐）"}
+                      </h4>
+                      <p className="muted small">
+                        按创建时
+                        {detail.investigation?.at ? `（${time(detail.investigation.at)}）` : ""}
+                        的云端状态计算；之后云端若有变化，这里不会自动更新。
+                      </p>
+                      <ChangeList changes={detail.changes} />
+                    </>
+                  )}
 
-              <details>
-                <summary>意图与 YAML</summary>
-                <pre>{JSON.stringify(detail.intent, null, 2)}</pre>
-                <pre>{detail.yaml}</pre>
-              </details>
-            </div>
-          </div>
+                  <details>
+                    <summary>意图与 YAML</summary>
+                    <pre>{JSON.stringify(detail.intent, null, 2)}</pre>
+                    <pre>{detail.yaml}</pre>
+                  </details>
+                </div>
+              </div>
+            </>
+          )}
         </section>
       )}
     </div>

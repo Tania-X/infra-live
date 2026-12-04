@@ -70,7 +70,7 @@ export const api = {
   health: () => request<{ status: string }>("/health"),
   governance: () => request<Governance>("/governance"),
   traces: (limit = 20) => request<TraceSummary[]>(`/traces?limit=${limit}`),
-  tickets: () => request<TicketSummary[]>("/proposals"),
+  tickets: (limit = 50) => request<TicketSummary[]>(`/proposals?limit=${limit}`),
   ticket: (id: string) => request<TicketDetail>(`/proposals/${id}`),
   openPr: (id: string) => request<TicketDetail>(`/proposals/${id}/pr`, { method: "POST" }),
   syncTickets: () => request<TicketSummary[]>("/proposals/sync", { method: "POST" }),

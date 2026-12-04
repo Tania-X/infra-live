@@ -133,6 +133,9 @@ def create(
     investigation: dict | None = None,
 ) -> dict:
     now = datetime.now(timezone.utc).isoformat(timespec="microseconds")
+    # 没有文件变更的提案不会有 PR，直接关掉，不占「草稿」。
+    # 记录仍然保留（noop 由 diff 是否为空推导），便于事后审计。
+    status = "closed" if not diff else "draft"
     with _connect() as conn:
         conn.row_factory = sqlite3.Row
         ticket_id = next_id(conn)
@@ -150,7 +153,7 @@ def create(
                 diff,
                 _json(changes),
                 risk,
-                "draft",
+                status,
                 trace_id,
                 _json(investigation),
                 now,
