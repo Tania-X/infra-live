@@ -49,6 +49,14 @@ export function ResourcesPage({ target }: { target: string }) {
   }, [target]);
 
   if (error) return <div className="error">{error}</div>;
+  if (!target) {
+    return (
+      <p className="muted">
+        还没有配置目标：在 <code>envs/&lt;provider&gt;/&lt;region&gt;/&lt;name&gt;.yaml</code>{" "}
+        放一份期望状态。
+      </p>
+    );
+  }
   if (!detail) return <p className="muted">读取中…</p>;
 
   const pending = detail.changes.length;

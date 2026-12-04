@@ -36,6 +36,7 @@ export function GovernancePage() {
   if (!data) return <p className="muted">读取中…</p>;
 
   const drifted = data.targets.filter((target) => !target.converged).length;
+  const empty = data.targets.length === 0;
 
   return (
     <div className="stack">
@@ -43,14 +44,19 @@ export function GovernancePage() {
         <div className="row">
           <h2>治理</h2>
           <span className="tag">{data.targets.length} 个目标</span>
-          <span className={`chip ${drifted ? "chip-warn" : "chip-ok"}`}>
-            {drifted ? `${drifted} 个有漂移` : "全部收敛"}
-          </span>
+          {!empty && (
+            <span className={`chip ${drifted ? "chip-warn" : "chip-ok"}`}>
+              {drifted ? `${drifted} 个有漂移` : "全部收敛"}
+            </span>
+          )}
         </div>
         <p className="muted small">
           漂移按当前的云端快照算；「上次对账」来自 reconcile 台账。服务只读，不会自动修。
         </p>
 
+        {empty ? (
+          <p className="muted">还没有配置目标。</p>
+        ) : (
         <table>
           <thead>
             <tr>
@@ -77,6 +83,7 @@ export function GovernancePage() {
             ))}
           </tbody>
         </table>
+        )}
       </section>
 
       <section className="section">

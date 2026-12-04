@@ -25,6 +25,7 @@ function readTab(): Tab {
 
 export function App() {
   const [targets, setTargets] = useState<TargetSummary[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [target, setTarget] = useState<string>("");
   const [tab, setTab] = useState<Tab>(() => readTab());
   const [error, setError] = useState<string | null>(null);
@@ -43,6 +44,7 @@ export function App() {
         if (list[0]) {
           setTarget(`${list[0].provider}/${list[0].region}/${list[0].name}`);
         }
+        setLoaded(true);
       })
       .catch((err: Error) => setError(err.message));
   }, []);
