@@ -150,7 +150,8 @@ export function ChatPage({ target }: { target: string }) {
         </label>
         <textarea
           value={input}
-          placeholder="一句话描述你想改什么，或问现状"
+          disabled={!target}
+          placeholder={target ? "一句话描述你想改什么，或问现状" : "还没有配置目标，先去资源页"}
           onChange={(event) => setInput(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.shiftKey) {
@@ -159,7 +160,7 @@ export function ChatPage({ target }: { target: string }) {
             }
           }}
         />
-        <button onClick={() => void send()} disabled={busy || !input.trim()}>
+        <button onClick={() => void send()} disabled={!target || busy || !input.trim()}>
           发送
         </button>
       </div>
