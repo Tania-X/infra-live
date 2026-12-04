@@ -1295,6 +1295,43 @@ def test_trace_retention(tmp_path):
             os.environ["INFRA_LIVE_TRACES"] = old
 
 
+# 63. noop 提案创建时直接关闭，不占「草稿」
+def test_noop_ticket_is_closed(tmp_path):
+    import os
+
+    old = os.environ.get("INFRA_LIVE_PROPOSALS")
+    os.environ["INFRA_LIVE_PROPOSALS"] = str(tmp_path / "p.db")
+    try:
+        noop = tickets.create(
+            target="aliyun/cn-hangzhou/video2sop",
+            utterance="已经是这个状态了",
+            intent={},
+            yaml="name: x\nrules: []\n",
+            diff="",
+            changes=[],
+            risk="低",
+        )
+        assert noop["status"] == "closed"
+        assert noop["noop"] is True
+
+        real = tickets.create(
+            target="aliyun/cn-hangzhou/video2sop",
+            utterance="真的改一条",
+            intent={},
+            yaml="name: x\nrules: []\n",
+            diff="--- a\n+++ b\n",
+            changes=[],
+            risk="低",
+        )
+        assert real["status"] == "draft"
+        assert real["noop"] is False
+    finally:
+        if old is None:
+            os.environ.pop("INFRA_LIVE_PROPOSALS", None)
+        else:
+            os.environ["INFRA_LIVE_PROPOSALS"] = old
+
+
 def main():
     # 测试不要写进本地的 .audit/traces.db：给整轮跑一个临时库
     os.environ.setdefault("INFRA_LIVE_TRACES", str(Path(tempfile.mkdtemp()) / "traces.db"))
