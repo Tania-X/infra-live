@@ -9,7 +9,7 @@ Python 3.11+ 包 `infra_live/`：用 Git 管理云防火墙。只依赖 `pyyaml`
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -e ".[aliyun,service,test]"
 .venv/bin/infra-live plan          # 期望 vs 现状
-.venv/bin/python tests.py          # 62 个测试函数，不用 pytest
+.venv/bin/python tests.py          # 65 个测试函数，不用 pytest
 cd web && npm install && npm run build
 ```
 
@@ -25,7 +25,7 @@ cd web && npm install && npm run build
 
 `plan` 判"这次改得对不对"，`audit` 判"现在安不安全"——两个问题，两套输出，共用一套风险规则（`plan.judge_rule`）。
 
-**状态**：v0.5.0。阿里云读写都已联调：写路径在私有部署仓，由 merge 后的 CI 执行；公开仓仍然不持有任何云凭证。
+**状态**：v0.6.0。阿里云读写都已联调：写路径在私有部署仓，由 merge 后的 CI 执行；公开仓仍然不持有任何云凭证。
 
 ## Hard constraints（不要重新引入）
 
@@ -45,7 +45,7 @@ cd web && npm install && npm run build
 - **main 受保护：任何改动都走 PR，不直接 push main。** 保护规则是 PR 必走、
   `plan` / `web` 两个检查必过、管理员也不例外。
 - 流程：`git switch -c feat/xxx` → commit → push 分支 → 开 PR → 检查绿 → merge。
-- 短命分支 `feat/*`、`fix/*`、`chore/*`；版本用 tag（`v0.5.0`）。
+- 短命分支 `feat/*`、`fix/*`、`chore/*`；版本用 tag（`v0.6.0`）。
 - Conventional Commits，正文中文：`feat(scope): 一句话`。
 - 检查挂了就修分支，不要试图绕（main 也 force push 不上去）。
 
