@@ -1,8 +1,8 @@
 # infra-live
 
-**用 Git 管理云防火墙：AI 只提议，Git 审批，CI 执行。**
+**用 Git 管理云防火墙：AI 提议，Git 审批，CI 执行。**
 
-一句话 → 一份可 review 的 YAML 变更 → PR → 人工 merge → CI 执行 → 回滚就是 revert。
+一句话 → 一份可 review 的 YAML 变更 → PR → 人工 merge → CI 执行 → 回滚就是再提一次反方向的变更。
 
 | 层 | 谁产出 | 载体 |
 |---|---|---|
@@ -20,7 +20,7 @@ python3 -m venv .venv && .venv/bin/pip install -e ".[aliyun,service,test]"
 .venv/bin/infra-live fmt --check          # 规范形检查（CI 用）
 .venv/bin/infra-live plan                 # 期望 vs 现状：差多少、危不危险
 .venv/bin/infra-live audit --current current.json   # 巡检现状
-.venv/bin/python tests.py                 # 37 个测试函数，不需要 pytest
+.venv/bin/python tests.py                 # 65 个测试函数，不需要 pytest
 ```
 
 界面（需要先构建一次前端）：
@@ -33,8 +33,8 @@ cd web && npm install && npm run build && cd ..
 不想装环境也行：
 
 ```bash
-docker build -t infra-live:0.3.0 .
-docker run --rm -p 8000:8000 infra-live:0.3.0 serve --host 0.0.0.0
+docker build -t infra-live:0.6.0 .
+docker run --rm -p 8000:8000 infra-live:0.6.0 serve --host 0.0.0.0
 ```
 
 ## 界面
@@ -48,7 +48,7 @@ docker run --rm -p 8000:8000 infra-live:0.3.0 serve --host 0.0.0.0
 | 云端现状 | 这个目标**现在**是什么样 | 云端快照 + 巡检结论 |
 | Git 期望 vs 云端 | Git **想要**什么、差在哪 | 期望状态 + diff + plan 风险 |
 
-两边不一致 = 还没收敛，**不是故障**。真实链路里由 reconcile/apply 拉回；当前写路径只到假云端，所以会一直有差异。
+两边不一致 = 还没收敛，**不是故障**。真实链路里由 reconcile/apply 拉回；真实写在私有部署仓，merge 后由 CI 执行。
 
 ![对话](docs/screenshot-chat.png)
 
@@ -106,7 +106,8 @@ envs/
 | `infra-live plan` | 这次改得对不对 | 不写 |
 | `infra-live audit` | 现在安不安全 | 不写 |
 | `infra-live propose` | 一句话 → 提案 | 写 Git（可选开 PR） |
-| `infra-live apply` | 把差异落到云上 | 写云（现在只有假云端） |
+| `infra-live apply` | 把差异落到云上 | 写云（默认假云端；`--live` 写真实安全组） |
+| `infra-live openapi` | 导出 OpenAPI 契约 | 只写文件 |
 | `infra-live reconcile` | 现在有没有漂移、要不要修 | 按策略（默认只报告） |
 | `infra-live fmt` | 规范形 | 只改本地文件 |
 | `infra-live serve` | 查询、对话、提案 | 不写云 |
@@ -211,7 +212,7 @@ infra-live reconcile ... --policy heal
 | 读不全 | 拒绝执行，退出码 3 |
 | 一小时内自愈超过上限（默认 6 次） | 降级为只报告，退出码 1 |
 | 云端在读取后被改过 | 不动，退出码 4 |
-| 真实云端 + heal | 明确拒绝（写入接口还没接），退出码 4 |
+| 真实云端 + heal | 明确拒绝（reconcile 的 live heal 还没接 `apply --live`），退出码 4 |
 
 每次跑都写一条台账到 `.audit/reconcile.jsonl`：什么时候、差在哪、决定了什么、做没做、结果如何。
 
@@ -239,7 +240,7 @@ infra-live reconcile --all --live        # 扫 envs/ 下所有目标
 
 ![治理](docs/screenshot-governance.png)
 
-「治理」页把两件事放在一起：**现在**漂没漂（实时算出来的），**上次对账**做了什么（读台账）。
+「治理」页把两件事放在一起：**现在**漂没漂（按当前快照算出来的），**上次对账**做了什么（读台账）。
 
 服务只读，不会自动修——自愈只能由 CLI / cron 触发，这是刻意的。
 
@@ -265,7 +266,14 @@ infra-live reconcile --all --live        # 扫 envs/ 下所有目标
 |---|---|
 | `GET /health` | 活着没 |
 | `GET /targets` | 有哪些目标 |
-| `GET /targets/{p}/{r}/{n}?live=false` | 差多少 + 安不安全 |
+| `GET /targets/{p}/{r}/{n}?live=false` | 差多少 + 安不安全；`?live=true` 直读云端 |
+| `GET /proposals` | 提案历史（摘要） |
+| `GET /proposals/{id}` | 单张 ticket 的完整链路 |
+| `POST /proposals/{id}/pr` | 给草稿开 PR（已开则复用） |
+| `POST /proposals/sync` | 同步 PR 状态与部署回执 |
+| `GET /traces` | 最近的对话 trace |
+| `GET /traces/{id}` | 单条 trace 的 span 树 |
+| `GET /governance` | 漂移概览与对账记录 |
 | `POST /proposals` | 一句话 → 提案 |
 | `POST /chat` | 多轮对话 |
 
@@ -273,23 +281,13 @@ infra-live reconcile --all --live        # 扫 envs/ 下所有目标
 
 **服务里没有 `apply`，也不应该有。** 一旦服务能执行，"审批"就从 merge 变成了点按钮。服务现在没有认证和限流，只能跑在本机或内网。
 
-## 观测
+## 事件日志
 
-每次对话写一条事件到 `.audit/events.jsonl`（不进 Git）：
-
-```json
-{"at": "...", "event": "chat", "trace": "a1b2c3", "target": "aliyun/cn-hangzhou/web-sg",
- "tools": ["describe_target", "propose_change"], "turns": 1, "input_chars": 26,
- "has_proposal": true, "risk": "低", "pr": null, "latency_ms": 8123}
-```
-
-**内容默认不落盘**：用户原话里可能有内网 IP 和安全组 ID，进了日志，日志本身就成了敏感资产。要调试可以显式打开：
+除了 trace，每次对话还会在 `.audit/events.jsonl` 记一条元数据事件（目标、工具、耗时、是否提案），**不记内容**。要调试可以：
 
 ```bash
-INFRA_LIVE_LOG_CONTENT=1 infra-live serve    # 内容和回复都会截断到 200 字
+INFRA_LIVE_LOG_CONTENT=1 infra-live serve    # 内容和回复截断到 200 字
 ```
-
-以后接 OTLP（你已经有一台跑 Jaeger 的机器）只需要换 `obs.event` 的出口，调用点不用动。
 
 ## 提案（ticket）
 
@@ -304,6 +302,8 @@ p-20261129-001
 ```
 draft ──开 PR──► pr_open ──merge──► merged ──apply──► applied
    └────────────────────────────────────► closed（人关掉 PR）
+
+noop（文件没有变化）──► closed（创建时自动关闭）
 ```
 
 三条约定：
@@ -403,7 +403,7 @@ git push -u origin feat/xxx
 接口调试：服务起来后打开 `/docs`（Swagger UI）或 `/redoc`。前端类型是
 `web/src/generated/api.d.ts`，由 `openapi.json` 生成，**不要手改**；没重新生成 CI 会红。
 
-版本用 tag（`v0.4.0`）。
+版本用 tag（`v0.6.0`）。
 
 ## 运行时数据目录
 
@@ -444,7 +444,7 @@ CI 有三个 job：`plan`（PR 上跑 fmt / tests / plan 并贴评论）、`web`
 
 ## 现在不做的
 
-- **写真实云**：没有写权限，也不该现在给——那个真实安全组的 22 和 3389 还对着全网，工具一旦能写，一次误操作就是生产事故。
+- **公开仓写真实云**：公开仓永远不持有云凭证。真实写路径在私有部署仓，由 merge 后的 CI 执行；那个安全组的 22 和 3389 仍对全网开放，写操作必须先过风险判定。
 - **多资源类型**：只有安全组。等第二个载体出现再谈抽象，那时才需要拆领域模型。
 - **认证与限流**：服务只跑本机/内网。
 - **定时器**：只有脚本，没有 cron/launchd。
